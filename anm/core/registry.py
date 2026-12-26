@@ -27,11 +27,14 @@ class ModelProfile:
     threads: int = 4
     cache_type_k: str = "q4_0"
     cache_type_v: str = "q4_0"
+    batch_size: int = 2048
     ubatch_size: int = 256
+    no_op_offload: bool = False
     # MoE dynamic hot-expert VRAM cache + hybrid layer-pinning options
     cpu_moe: bool = False
     n_cpu_moe: Optional[int] = None
     moe_cache_mib: Optional[int] = None
+    nonexpert_reserve_mib: int = 1050
     moe_cache_cpu_share: Optional[float] = None
     moe_cache_fit: bool = False
     load_mode: Optional[str] = None
@@ -66,7 +69,7 @@ def apply_ctx_mode(profile: ModelProfile, ctx_mode: str = "32k") -> ModelProfile
         if mode == "16k":
             return replace(profile, ctx_size=16384, moe_cache_mib=4500 if has_draft else 5000)
         return replace(profile, ctx_size=32768, moe_cache_mib=4000 if has_draft else 4400)
-    if profile.family == "qwen35":
+    if profile.family in ("qwen35", "qwen35_moe"):
         target = {"8k": 8192, "16k": 16384, "32k": 32768}[mode]
         return replace(profile, ctx_size=target)
     return profile
@@ -77,19 +80,42 @@ def discover_models(root: Path) -> dict[str, ModelProfile]:
     m = root / "models"
     profiles: dict[str, ModelProfile] = {}
 
-    # 1. Qwen3-Coder-30B-A3B (10.84 GB) — 32K Native VRAM + Top-6 + Gated DFlash p=0.55 (53.5-67.6 tok/s @ 32K; 65-83 @ 8K)
+    # 1. Qwen3.5-35B-A3B (10.61 GiB) — NEW FLAGSHIP! Hybrid Gated-DeltaNet + Sparse MoE (51 tok/s @ 24K filled, 66 tok/s short, PPL 7.46!)
+    q35_35b = m / "qwen35_35b" / "Qwen3.5-35B-A3B-UD-IQ2_M.gguf"
+    if q35_35b.exists():
+        profiles["qwen35_35b_moe"] = ModelProfile(
+            model_id="qwen35_35b_moe",
+            display_name="Qwen3.5-35B-A3B · 32K Hybrid DeltaNet+MoE Top-6 (51 tok/s @ 24K!)",
+            family="qwen35_moe",
+            arch_kind="sparse_moe",
+            model_path=q35_35b,
+            ctx_size=32768,
+            cache_type_k="q4_0",
+            cache_type_v="q4_0",
+            ubatch_size=1024,
+            cpu_moe=True,
+            moe_cache_mib=4600,
+            nonexpert_reserve_mib=1800,
+            moe_cache_cpu_share=0.0,
+            override_kv=("qwen35moe.expert_used_count=int:6",),
+            supports_thinking_toggle=True,
+            needs_warmup=True,
+        )
+
+    # 2. Qwen3-Coder-30B-A3B (10.09 GiB) — 32K Native VRAM + Top-6 + Gated DFlash p=0.55 + ub=1024 / draft_ub=256
     q3c_30b = m / "qwen3_coder" / "Qwen3-Coder-30B-A3B-Instruct-UD-IQ2_M.gguf"
     q3c_df = m / "drafts" / "Qwen3-Coder-30B-A3B-DFlash-Q4_K_M.gguf"
     if q3c_30b.exists():
         profiles["qwen3_coder_30b"] = ModelProfile(
             model_id="qwen3_coder_30b",
-            display_name="Qwen3-Coder-30B · 32K + Top-6 + DFlash p=0.55",
+            display_name="Qwen3-Coder-30B · 32K + Top-6 + DFlash p=0.55 (ub1024)",
             family="qwen3_coder_moe",
             arch_kind="sparse_moe",
             model_path=q3c_30b,
             ctx_size=32768,
             cache_type_k="q4_0",
             cache_type_v="q4_0",
+            ubatch_size=1024,
             cpu_moe=True,
             moe_cache_mib=4000 if q3c_df.exists() else 4400,
             moe_cache_cpu_share=0.0,
@@ -98,22 +124,23 @@ def discover_models(root: Path) -> dict[str, ModelProfile]:
             draft_model_path=q3c_df if q3c_df.exists() else None,
             draft_n_max=8 if q3c_df.exists() else None,
             draft_p_min=0.55 if q3c_df.exists() else None,
-            draft_n_ubatch=64 if q3c_df.exists() else None,
+            draft_n_ubatch=256 if q3c_df.exists() else None,
             needs_warmup=True,
         )
 
-    # 2. Qwen3-30B-A3B-Instruct-2507 (10.85 GB) — 32K Native VRAM + Top-6 (6/6 Pure, 53-63 tok/s @ 32K)
+    # 3. Qwen3-30B-A3B-Instruct-2507 (10.10 GiB) — 32K Native VRAM + Top-6 + ub=1024 (66-70 tok/s short, 25 tok/s @ 24K)
     q3_30b = m / "Qwen3-30B-A3B-Instruct-2507-UD-IQ2_M.gguf"
     if q3_30b.exists():
         profiles["qwen3_30b_moe"] = ModelProfile(
             model_id="qwen3_30b_moe",
-            display_name="Qwen3-30B-A3B · 32K + Top-6 (6/6 Puro ES+Código)",
+            display_name="Qwen3-30B-A3B · 32K + Top-6 (ub1024 · 2.4x Prefill)",
             family="qwen3_moe",
             arch_kind="sparse_moe",
             model_path=q3_30b,
             ctx_size=32768,
             cache_type_k="q4_0",
             cache_type_v="q4_0",
+            ubatch_size=1024,
             cpu_moe=True,
             moe_cache_mib=4400,
             moe_cache_cpu_share=0.0,

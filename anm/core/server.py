@@ -1,11 +1,22 @@
-"""ANM-v8.1 Pure Universal Local Server: Monochrome Streaming UI + Full Markdown Renderer
-(open streaming code fences, tables, headings, copy button, Stop/Continue controls) + OpenAI `/v1/*`.
+"""ANM-v8.3 Hardened Local Streaming Server: Strict Same-Origin + Per-Session Token + Persistent /v1 Key
++ Explicit Job-Object Sandbox Run Button + Monochrome Streaming Markdown UI.
+
+Security guarantees (closing all browser/CSRF/DNS-rebinding/confused-deputy vectors):
+- ZERO `Access-Control-Allow-Origin: *`.
+- Strict `Host` validation (`127.0.0.1:<port>` or `localhost:<port>`) against DNS rebinding.
+- Strict `Origin` & `Sec-Fetch-Site` checks (rejects `Origin: null` and any cross-site origin).
+- All POST requests require `Content-Type: application/json`, `Content-Length <= 2 MiB`, and valid JSON (400/413).
+- `/api/*` requires random per-launch `X-ANM-Token` verified via `hmac.compare_digest`.
+- `/v1/*` requires persistent Bearer key in `%LOCALAPPDATA%/anm/api_key` and disables tools by default.
 """
 
 from __future__ import annotations
 
 import argparse
+import hmac
 import json
+import os
+import secrets
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -13,12 +24,29 @@ from typing import Any
 
 from anm.core.agent import UniversalAgent
 
-HTML_UI = r"""<!doctype html>
+MAX_BODY_BYTES = 2 * 1024 * 1024  # 2 MiB cap
+
+
+def load_or_create_v1_api_key() -> str:
+    """Persist a stable local API key under %LOCALAPPDATA%/anm/api_key (or ~/.anm/api_key) for /v1 clients."""
+    base = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / ".local" / "share")) / "anm"
+    base.mkdir(parents=True, exist_ok=True)
+    key_file = base / "api_key"
+    if key_file.exists():
+        val = key_file.read_text(encoding="utf-8").strip()
+        if len(val) >= 24:
+            return val
+    key = "anm_" + secrets.token_urlsafe(32)
+    key_file.write_text(key + "\n", encoding="utf-8")
+    return key
+
+
+HTML_UI_TEMPLATE = r"""<!doctype html>
 <html lang="es">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>ANM-v8.1 Pure Universal — Streaming Local</title>
+<title>ANM-v8.3 Pure Universal — Hardened Local</title>
 <style>
   :root { --bg:#fafafa; --fg:#0e0e0e; --muted:#5c5c5c; --line:#e4e4e4; --card:#ffffff; --codebg:#f4f4f4; }
   * { box-sizing:border-box; }
@@ -55,7 +83,9 @@ HTML_UI = r"""<!doctype html>
   .body .math { font-family:ui-serif,Georgia,Cambria,serif; font-style:italic; background:#f5f5f5; padding:1px 5px; border-radius:4px; }
   .code-wrap { margin:12px 0; border:1px solid #dcdcdc; border-radius:8px; overflow:hidden; background:var(--codebg); }
   .code-hdr { display:flex; align-items:center; justify-content:space-between; padding:5px 11px; background:#eaeaea; border-bottom:1px solid #dcdcdc; font-family:ui-monospace,Consolas,monospace; font-size:11.5px; color:#333; }
-  .copy-btn { font-size:11px; padding:2px 8px; border-radius:4px; border:1px solid #999; background:#fff; color:#111; }
+  .code-actions { display:flex; gap:6px; }
+  .copy-btn, .run-btn { font-size:11px; padding:2px 8px; border-radius:4px; border:1px solid #999; background:#fff; color:#111; }
+  .run-out { margin:0; padding:8px 14px; border-top:1px solid #dcdcdc; background:#fbfbfb; font-family:ui-monospace,Consolas,monospace; font-size:12px; white-space:pre-wrap; color:#222; }
   .code-wrap pre { margin:0; padding:12px 14px; overflow-x:auto; font-family:ui-monospace,Consolas,monospace; font-size:12.5px; line-height:1.5; white-space:pre; }
   .code-wrap pre code { background:none; padding:0; font-size:inherit; }
   details.think, details.tool { margin-bottom:10px; border-left:2px solid #999; padding:4px 10px; color:#444; font-size:12.8px; background:#f8f8f8; border-radius:0 6px 6px 0; }
@@ -73,7 +103,7 @@ HTML_UI = r"""<!doctype html>
 </head>
 <body>
 <header>
-  <div class="brand">ANM-v8.2 Pure<span>32K Contexto · Auto-VRAM · Tool Reflexivo · Grafo Hipocampo</span></div>
+  <div class="brand">ANM-v8.3 Pure<span>32K · FTS5 Memoria · Sandbox Job-Object · KV Invariante</span></div>
   <div class="controls">
     <select id="modelSel"></select>
     <select id="ctxSel" title="Ventana de contexto en VRAM">
@@ -96,6 +126,7 @@ HTML_UI = r"""<!doctype html>
   </form>
 </footer>
 <script>
+const ANM_TOKEN = "__ANM_SESSION_TOKEN__";
 const chat = document.getElementById('chat');
 const stats = document.getElementById('stats');
 const modelSel = document.getElementById('modelSel');
@@ -108,6 +139,9 @@ const switchBtn = document.getElementById('switchBtn');
 const clearBtn = document.getElementById('clearBtn');
 let lastBotDiv = null;
 
+function apiHeaders() {
+  return { 'Content-Type': 'application/json', 'X-ANM-Token': ANM_TOKEN };
+}
 function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function formatMath(tex) {
   return tex
@@ -173,7 +207,6 @@ function renderProseBlock(txt) {
 
 function renderMd(raw) {
   raw = raw.replace(/\r\n/g, '\n');
-  // Streaming-safe fenced code splitter: handles BOTH closed AND still-open/truncated ``` blocks cleanly!
   const segs = [];
   const re = /```([a-zA-Z0-9_+-]*)[ \t]*\n/g;
   let pos = 0, m;
@@ -197,8 +230,10 @@ function renderMd(raw) {
 
   return segs.map(s => {
     if (s.type === 'prose') return renderProseBlock(s.text);
+    const isPy = !s.open && /^(python|py)$/i.test(s.lang);
     const tag = s.open ? `${esc(s.lang)} · escribiendo…` : esc(s.lang);
-    return `<div class="code-wrap"><div class="code-hdr"><span>${tag}</span><button type="button" class="copy-btn" onclick="copyCode(this)">Copiar</button></div><pre><code>${esc(s.text)}</code></pre></div>`;
+    const runBtn = isPy ? '<button type="button" class="run-btn" onclick="runPy(this)">Ejecutar</button>' : '';
+    return `<div class="code-wrap"><div class="code-hdr"><span>${tag}</span><div class="code-actions">${runBtn}<button type="button" class="copy-btn" onclick="copyCode(this)">Copiar</button></div></div><pre><code>${esc(s.text)}</code></pre></div>`;
   }).join('');
 }
 
@@ -209,9 +244,22 @@ window.copyCode = (btn) => {
   setTimeout(() => btn.textContent = 'Copiar', 1400);
 };
 
+window.runPy = async (btn) => {
+  const wrap = btn.closest('.code-wrap');
+  const code = wrap?.querySelector('code')?.textContent || '';
+  btn.disabled = true; btn.textContent = 'Ejecutando…';
+  try {
+    const r = await fetch('/api/run_sandbox', { method:'POST', headers: apiHeaders(), body: JSON.stringify({code}) });
+    const d = await r.json();
+    let outEl = wrap.querySelector('.run-out');
+    if (!outEl) { outEl = document.createElement('div'); outEl.className = 'run-out'; wrap.appendChild(outEl); }
+    outEl.textContent = d.ok ? `[OK · ${d.elapsed_ms} ms]\n${d.stdout || '(sin salida)'}` : `[Bloqueado/Error · ${d.elapsed_ms} ms]\n${d.stderr || d.error || 'Error'}`;
+  } finally { btn.disabled = false; btn.textContent = 'Ejecutar'; }
+};
+
 async function refreshStatus() {
   try {
-    const r = await fetch('/api/status');
+    const r = await fetch('/api/status', { headers: { 'X-ANM-Token': ANM_TOKEN } });
     const s = await r.json();
     if (!r.ok || s.error) { stats.textContent = 'Error: ' + (s.error || r.status); return; }
     modelSel.innerHTML = '';
@@ -223,9 +271,9 @@ async function refreshStatus() {
       modelSel.appendChild(opt);
     }
     if (s.ctx_mode) ctxSel.value = s.ctx_mode;
-    const g = s.graph || {nodes:0, edges:0};
+    const g = s.graph || {nodes:0, edges:0, fts_chunks:0, facts:0};
     const cacheTag = s.effective_moe_cache_mib ? ` · Cache MoE: <b>${s.effective_moe_cache_mib} MiB</b>` : '';
-    stats.innerHTML = `Modelo: <b>${s.model_id}</b> · Ctx: <b>${Math.round((s.ctx_size||0)/1024)}K</b>${cacheTag} · VRAM: <b>${s.vram_mib}/8188 MiB</b> (${s.free_vram_mib} libres) · Turnos: <b>${s.history_turns}</b> · Grafo: <b>${g.nodes}n/${g.edges}e</b>`;
+    stats.innerHTML = `Modelo: <b>${s.model_id}</b> · Ctx: <b>${Math.round((s.ctx_size||0)/1024)}K</b>${cacheTag} · VRAM: <b>${s.vram_mib}/8188 MiB</b> (${s.free_vram_mib} libres) · Turnos: <b>${s.history_turns}</b> · FTS5: <b>${g.fts_chunks||0}</b> · Hechos: <b>${g.facts||0}</b>`;
     if (s.idle_note && lastBotDiv && !lastBotDiv.querySelector('.idle-note')) {
       const n = document.createElement('div');
       n.className = 'idle-note';
@@ -236,20 +284,20 @@ async function refreshStatus() {
 }
 
 function setBusy(b) {
-  sendBtn.disabled = switchBtn.disabled = modelSel.disabled = ctxSel.disabled = b;
+  sendBtn.disabled = switchBtn.disabled = modelSel.disabled = ctxSel.disabled = clearBtn.disabled = b;
   stopBtn.style.display = b ? 'inline-block' : 'none';
 }
 
 stopBtn.onclick = async () => {
   stopBtn.disabled = true;
-  try { await fetch('/api/abort', { method:'POST' }); } finally { stopBtn.disabled = false; }
+  try { await fetch('/api/abort', { method:'POST', headers: apiHeaders(), body: '{}' }); } finally { stopBtn.disabled = false; }
 };
 
 switchBtn.onclick = async () => {
   setBusy(true);
   stats.textContent = `Liberando VRAM y pre-calentando ${modelSel.value} (${ctxSel.value.toUpperCase()})...`;
   try {
-    const r = await fetch('/api/switch', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({model_id: modelSel.value, ctx_mode: ctxSel.value}) });
+    const r = await fetch('/api/switch', { method:'POST', headers: apiHeaders(), body: JSON.stringify({model_id: modelSel.value, ctx_mode: ctxSel.value}) });
     const d = await r.json();
     if (!r.ok || d.error) alert('Error al cargar modelo: ' + (d.error || r.status));
     await refreshStatus();
@@ -257,7 +305,7 @@ switchBtn.onclick = async () => {
 };
 
 clearBtn.onclick = async () => {
-  await fetch('/api/clear', { method:'POST' });
+  await fetch('/api/clear', { method:'POST', headers: apiHeaders(), body: '{}' });
   chat.innerHTML = '';
   lastBotDiv = null;
   await refreshStatus();
@@ -290,9 +338,10 @@ async function sendPrompt(q, continueTarget = null) {
   try {
     const resp = await fetch('/api/chat_stream', {
       method:'POST',
-      headers:{'Content-Type':'application/json'},
+      headers: apiHeaders(),
       body: JSON.stringify({prompt: q, force_thinking: thinkChk.checked ? true : null, is_continue: isCont})
     });
+    if (!resp.ok) { bodyDiv.textContent = 'Error HTTP ' + resp.status; return; }
     const reader = resp.body.getReader();
     const dec = new TextDecoder();
     let buf = '';
@@ -366,34 +415,93 @@ refreshStatus();
 """
 
 
+def build_request_validator(port: int, session_token: str, v1_api_key: str) -> Any:
+    """Pure testable security validator enforcing Host, Origin, Sec-Fetch-Site, Content-Type, and tokens."""
+    allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+    allowed_origins = {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}
+
+    def validate(
+        method: str,
+        path: str,
+        headers: dict[str, str],
+    ) -> tuple[bool, int, str]:
+        hl = {k.lower(): v.strip() for k, v in headers.items()}
+        host = hl.get("host", "")
+        if host not in allowed_hosts:
+            return False, 403, "invalid_host"
+
+        origin = hl.get("origin")
+        if origin is not None:
+            if origin == "null" or origin not in allowed_origins:
+                return False, 403, "invalid_origin"
+
+        sfs = hl.get("sec-fetch-site")
+        if sfs is not None and sfs not in ("same-origin", "none"):
+            return False, 403, "cross_site_blocked"
+
+        if method == "POST":
+            ctype = hl.get("content-type", "").split(";", 1)[0].strip().lower()
+            if ctype != "application/json":
+                return False, 415, "json_content_type_required"
+
+        if path.startswith("/api/"):
+            tok = hl.get("x-anm-token", "")
+            if not hmac.compare_digest(tok.encode("utf-8"), session_token.encode("utf-8")):
+                return False, 401, "invalid_session_token"
+        elif path.startswith("/v1/"):
+            auth = hl.get("authorization", "")
+            bearer = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+            if not hmac.compare_digest(bearer.encode("utf-8"), v1_api_key.encode("utf-8")):
+                return False, 401, "invalid_api_key"
+        return True, 200, "ok"
+
+    return validate
+
+
 def serve_v8(port: int = 8765, initial_model: str | None = None, ctx_mode: str = "32k") -> None:
     root = Path(__file__).resolve().parent.parent.parent
+    session_token = secrets.token_urlsafe(32)
+    v1_api_key = load_or_create_v1_api_key()
+    validate_req = build_request_validator(port, session_token, v1_api_key)
+    html_bytes = HTML_UI_TEMPLATE.replace("__ANM_SESSION_TOKEN__", session_token).encode("utf-8")
+
     agent = UniversalAgent(root, initial_model=initial_model, enable_idle_worker=True, ctx_mode=ctx_mode)
-    print(f"[ANM-v8.2 Pure] READY http://127.0.0.1:{port} | {json.dumps(agent.status())}", flush=True)
+    print(f"[ANM-v8.3 Pure Hardened] READY http://127.0.0.1:{port} | {json.dumps(agent.status())}", flush=True)
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code: int, body: bytes, ctype: str = "application/json") -> None:
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            if ctype.startswith("text/html"):
+                self.send_header(
+                    "Content-Security-Policy",
+                    "default-src 'self'; connect-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
+                )
             self.end_headers()
             self.wfile.write(body)
 
         def log_message(self, fmt: str, *args: Any) -> None:
             return
 
+        def _check_security(self, method: str) -> bool:
+            ok, code, reason = validate_req(method, self.path, dict(self.headers.items()))
+            if not ok:
+                self._send(code, json.dumps({"error": reason}).encode("utf-8"))
+            return ok
+
         def do_OPTIONS(self) -> None:
-            self.send_response(204)
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.end_headers()
+            # No cross-origin preflight permitted
+            self._send(403, b'{"error":"cors_disabled"}')
 
         def do_GET(self) -> None:
+            if not self._check_security("GET"):
+                return
             try:
                 if self.path in ("/", "/index.html"):
-                    self._send(200, HTML_UI.encode("utf-8"), "text/html; charset=utf-8")
+                    self._send(200, html_bytes, "text/html; charset=utf-8")
                 elif self.path == "/api/status":
                     self._send(200, json.dumps(agent.status()).encode("utf-8"))
                 elif self.path == "/v1/models":
@@ -402,56 +510,86 @@ def serve_v8(port: int = 8765, initial_model: str | None = None, ctx_mode: str =
                     self._send(200, json.dumps({"object": "list", "data": data}).encode("utf-8"))
                 else:
                     self._send(404, b'{"error":"not_found"}')
-            except Exception as exc:
-                self._send(500, json.dumps({"error": str(exc)}).encode("utf-8"))
+            except Exception:
+                self._send(500, b'{"error":"internal_error"}')
 
         def do_POST(self) -> None:
-            ln = int(self.headers.get("Content-Length", "0"))
+            if not self._check_security("POST"):
+                return
+            try:
+                ln = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                self._send(400, b'{"error":"invalid_content_length"}')
+                return
+            if ln < 0 or ln > MAX_BODY_BYTES:
+                self._send(413, b'{"error":"payload_too_large"}')
+                return
             raw = self.rfile.read(ln) if ln > 0 else b"{}"
             try:
-                body = json.loads(raw.decode("utf-8")) if raw else {}
+                body = json.loads(raw.decode("utf-8"))
+                if not isinstance(body, dict):
+                    raise ValueError("json_object_required")
             except Exception:
-                body = {}
+                self._send(400, b'{"error":"invalid_json"}')
+                return
+
+            headers_sent = False
             try:
                 if self.path == "/api/switch":
                     st = agent.load_model(str(body.get("model_id", "")), ctx_mode=body.get("ctx_mode"))
                     self._send(200, json.dumps(st).encode("utf-8"))
                 elif self.path == "/api/clear":
+                    agent.abort_active()
                     agent.cancel_idle()
-                    agent.memory.clear()
+                    with agent.engine_lock:
+                        agent.memory.clear()
                     self._send(200, json.dumps({"ok": True}).encode("utf-8"))
                 elif self.path == "/api/abort":
                     agent.abort_active()
                     self._send(200, json.dumps({"ok": True}).encode("utf-8"))
+                elif self.path == "/api/run_sandbox":
+                    code_txt = str(body.get("code", ""))
+                    if not code_txt.strip():
+                        self._send(400, b'{"error":"empty_code"}')
+                        return
+                    sb = agent.run_code_in_sandbox(code_txt)
+                    self._send(
+                        200,
+                        json.dumps({"ok": sb.ok, "stdout": sb.stdout, "stderr": sb.stderr, "elapsed_ms": sb.elapsed_ms}).encode("utf-8"),
+                    )
                 elif self.path == "/api/chat_stream":
                     prompt = str(body.get("prompt", "")).strip()
                     if not prompt:
-                        self._send(400, b'{"error":"empty prompt"}')
+                        self._send(400, b'{"error":"empty_prompt"}')
                         return
                     self.send_response(200)
                     self.send_header("Content-Type", "text/event-stream; charset=utf-8")
                     self.send_header("Cache-Control", "no-cache")
-                    self.send_header("Access-Control-Allow-Origin", "*")
+                    self.send_header("X-Content-Type-Options", "nosniff")
                     self.end_headers()
+                    headers_sent = True
                     for ev in agent.stream_turn(
                         prompt,
                         force_thinking=body.get("force_thinking"),
                         is_continue=bool(body.get("is_continue", False)),
+                        enable_tools=True,
                     ):
                         self.wfile.write(f"data: {json.dumps(ev, ensure_ascii=False)}\n\n".encode("utf-8"))
                         self.wfile.flush()
                 elif self.path == "/v1/chat/completions":
                     msgs = body.get("messages") or []
-                    user_prompt = next((m.get("content", "") for m in reversed(msgs) if m.get("role") == "user"), "")
+                    user_prompt = next((m.get("content", "") for m in reversed(msgs) if isinstance(m, dict) and m.get("role") == "user"), "")
                     stream = bool(body.get("stream", False))
                     cid = f"chatcmpl-anm-{int(time.time() * 1000)}"
                     mid = agent.engine.profile.model_id if agent.engine else "anm"
+                    # Confused-deputy protection: tools ALWAYS OFF by default on /v1/*
                     if stream:
                         self.send_response(200)
                         self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-                        self.send_header("Access-Control-Allow-Origin", "*")
+                        self.send_header("Cache-Control", "no-cache")
                         self.end_headers()
-                        for ev in agent.stream_turn(user_prompt, use_history=False):
+                        headers_sent = True
+                        for ev in agent.stream_turn(user_prompt, use_history=False, enable_tools=False):
                             if ev["type"] == "token":
                                 chunk = {
                                     "id": cid,
@@ -472,7 +610,7 @@ def serve_v8(port: int = 8765, initial_model: str | None = None, ctx_mode: str =
                         self.wfile.flush()
                     else:
                         rec: dict[str, Any] = {}
-                        for ev in agent.stream_turn(user_prompt, use_history=False):
+                        for ev in agent.stream_turn(user_prompt, use_history=False, enable_tools=False):
                             if ev["type"] == "done":
                                 rec = ev["record"]
                         resp_obj = {
@@ -487,15 +625,24 @@ def serve_v8(port: int = 8765, initial_model: str | None = None, ctx_mode: str =
                         self._send(200, json.dumps(resp_obj, ensure_ascii=False).encode("utf-8"))
                 else:
                     self._send(404, b'{"error":"not_found"}')
-            except Exception as exc:
-                if self.path == "/api/chat_stream":
+            except ValueError:
+                if headers_sent:
                     try:
-                        self.wfile.write(f"data: {json.dumps({'type':'error','error':str(exc)})}\n\n".encode("utf-8"))
+                        self.wfile.write(b'data: {"type":"error","error":"invalid_request"}\n\n')
                         self.wfile.flush()
                     except Exception:
                         pass
                 else:
-                    self._send(500, json.dumps({"error": str(exc)}).encode("utf-8"))
+                    self._send(400, b'{"error":"invalid_request"}')
+            except Exception:
+                if headers_sent:
+                    try:
+                        self.wfile.write(b'data: {"type":"error","error":"internal_error"}\n\n')
+                        self.wfile.flush()
+                    except Exception:
+                        pass
+                else:
+                    self._send(500, b'{"error":"internal_error"}')
 
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     try:
@@ -508,7 +655,7 @@ def serve_v8(port: int = 8765, initial_model: str | None = None, ctx_mode: str =
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description="ANM-v8.2 Pure Universal Streaming & OpenAI Server")
+    ap = argparse.ArgumentParser(description="ANM-v8.3 Hardened Local Streaming & OpenAI Server")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--model", type=str, default=None)
     ap.add_argument("--ctx", type=str, default="32k", choices=("8k", "16k", "32k"))

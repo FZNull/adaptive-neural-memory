@@ -1,6 +1,6 @@
-# ANM — Adaptive Neural Memory (v8.2 Pure Universal Runtime)
+# ANM — Adaptive Neural Memory (v8.3 Pure Hardened + ANM-v9 Research)
 
-Investigación aplicada e ingeniería de sistemas para ejecutar **modelos de lenguaje que superan la VRAM disponible (`10.8–18.6 GB` en una GPU doméstica de `8 GB`)** con **100% pureza neuronal (cero atajos ocultos)**, contexto nativo de **`32K`**, memoria persistente en grafo SQLite e inferencia optimizada.
+Investigación aplicada e ingeniería de sistemas para ejecutar **modelos de lenguaje que superan la VRAM disponible (`10.6–18.6 GB` en una GPU doméstica de `8 GB`)** con **100 % pureza neuronal**, seguridad local endurecida (Windows Job Object fail-closed, cero CORS `*`, memoria SQLite FTS5/BM25 sin pérdida), contexto real de **`32K`** (medido a **24K tokens llenos** contra el baseline justo `--moe-cache-fit`) y el diseño arquitectónico **ANM-v9** (`SRAC` + `Router Water-Filling` sobre planos residuales anidados).
 
 ---
 
@@ -17,6 +17,9 @@ Investigación aplicada e ingeniería de sistemas para ejecutar **modelos de len
 
 > Todas las gráficas se generan automáticamente con `python -m anm scorecard` desde los archivos JSON crudos en `results/`.
 
+### 0. Fase 14 — Baseline Justo (`--moe-cache-fit`) vs ANM @ `24K` Tokens Llenos + KLD Real
+![ANM Phase 14 Fair 24K Filled and KLD Scorecard](results/scorecards/anm_phase14_fair_25k_and_kld_scorecard.png)
+
 ### 1. Original en tu PC (Sin ANM) vs ANM con Contexto Real `32K`
 ![ANM 32K vs Stock Vanilla on RTX 4060](results/scorecards/anm_stock_vs_anm_context_scorecard.png)
 
@@ -31,14 +34,14 @@ Investigación aplicada e ingeniería de sistemas para ejecutar **modelos de len
 
 ---
 
-## Hallazgos Científicos y de Ingeniería Principales (Fases 1–13)
+## Hallazgos Científicos y de Ingeniería Principales (Fases 1–14)
 
-1. **Modelos `30B` (`10.85 GB`) en 8 GB VRAM hasta `3.8×` más rápidos que stock:** de `17.2–18.9 tok/s` en defaults de Ollama/`llama.cpp` (`8K`) a **`52.9–67.6 tok/s` en `32K` nativos** (`63.5–88.2 tok/s` en `8K Turbo`) mediante **Session Expert Priming** (`12.1×` menos TTFT en Turno 1), poda calibrada **`Top-6`**, caché caliente dinámica `--moe-cache-mib` con `cpu-share=0.0` y especulación filtrada **`DFlash p-min=0.55`** (`33.5% → 77.3%` de aceptación).
-2. **Acantilado de Working-Set MoE (`~4.1 GiB`):** la caché 100% dinámica (`--cpu-moe --moe-cache-mib >= 4400`) vence por **`2.7×–3.9×`** al pinning estático de capas (`-ncmoe` y bookend `-ot`) porque fijar capas enteras malgasta VRAM en expertos fríos.
-3. **Prueba real de 3 niveles `NVMe → RAM → VRAM` (`18.56 GB Q4_K_M`):** un modelo que supera a la vez los **8 GB de VRAM (`2.3×`)** y los **16 GB de RAM física** corre estable sin OOM (`7,050 MiB` VRAM, `8/10` en probes puros) a **`7.1–10.0 tok/s`**. En este hardware, **`UD-IQ2_M` (`10.85 GB`)** resultó el ganador absoluto en velocidad (`42.6–66.8 tok/s`) y calidad pura (`9/10 = 90%`).
-4. **Arquitecturas híbridas a `32K`:** `Qwen3.5-9B` (Gated-DeltaNet + `DFlash2`) alcanza **`147.5` prom / `189.9 tok/s` pico** con aguja 100% exacta en **`32,620` tokens reales (`58.8 tok/s`)** en `7,070 MiB` VRAM.
-5. **100% Pureza Neuronal + Hipocampo en Reposo:** cero atajos ocultos; solo ejecución reflexiva iniciada por el modelo (`<run_python>...</run_python>` en sandbox persistente de `0.21 ms` estilo REPL con bloqueo de `input()`), guardia AST `<0.5 ms` contra errores de sintaxis Python, confianza epistémica calibrada por dominio + entropía en dígitos, Auto-Sizing de VRAM en vivo (seguro con navegador/video abierto) y consolidación en reposo conectada a **GraphMemory SQLite**.
-6. **Resultados negativos documentados con rigor:** offloading denso `>8 GB` en DDR4 single-channel (`2–6 tok/s`), `iq4_nl` KV en secuencias largas (`7.1×` más lento que `q4_0`), `q4_0` KV en `Qwen2.5-7B` (corrupción por outliers → fijado a `q8_0`), `ngram-cache` en MoEs (`-18%`), `Top-5` uniforme (degrada calidad), y overfit de ORPO época 2 (`REJECT_V3`).
+1. **Fase 14 — `Qwen3.5-35B-A3B` (35B Híbrido Gated-DeltaNet + MoE) rompe el muro de `24K` tokens llenos:** corre a **`50.96 tok/s` a 23,414 tokens reales llenos** (`66.14` pre / `56.50 tok/s` post-24K corto, prefill 24K en `32.54 s`, `0.0` páginas/s NVMe, aguja `100 %`), superando por **`2.39×`** al baseline justo `Qwen3-30B --moe-cache-fit` (`21.35 tok/s` @ 24K) y frente a `Qwen3.5-35B --moe-cache-fit` Top-8 (`39.12 tok/s`, `72.54 s`) logra **`1.09×` decode / `2.06×` prefill** a igual Top-8 y **`1.30×` decode / `2.23×` prefill** en Top-6 (`Mean KLD = 0.0603` nats, `89.27 %` Top-1).
+2. **Prefill `3.3×` más rápido (`-ub 2048`) y diagnóstico a 24K:** subir `-ub 256 → 2048` en `Qwen3-30B` baja el prefill de 24K de `82.75 s → 24.93 s` (`967.9 tok/s`) con decode corto posterior de `70.17 tok/s`, confirmando que la caída a `25 tok/s` en atención completa de 48 capas proviene principalmente del coste KV en decode.
+3. **Núcleo endurecido `ANM-v8.3` (auditoría adversarial conjunta con Claude Opus `xhigh`):** cerrados los escapes del sandbox (`functools.wraps`, `match str(format=f)`, Windows Job Object fail-closed `512 MiB` / `1` proceso activo, proceso fresco por ejecución en `2.07 ms`), cerrados CSRF/DNS-rebinding y la puerta trasera de `llama-server` (`--api-key` + `--no-slots` → `401`), y memoria WAL SQLite FTS5/BM25 + hechos versionados con `96.48 %` de KV cache hit en Turno 2.
+4. **Diseño `ANM-v9` calibrado en silicio y tensores reales `Q4_K_M` (`anm/v9_prototype.py`):** contención DDR4 single-channel medida (`19.97 → 16.52 GB/s` bajo H2D `6.66 GB/s`), `cuStreamWaitValue32` confirmado nativamente en WDDM (`26.8 µs` round-trip) como base de **SRAC** (KLD pendiente de parche C++), NVMe sin buffer `QD=4` a **`2.29 GB/s` (`2.12×` vs `QD=1`)**, ortogonalidad real de expertos `Qwen3-30B` (`mean |cos| = 0.0289`, podar sin renormalizar vence por `13.5 %`), y **Router Water-Filling sobre planos residuales anidados (`Base + P1`, 3.0 bpw/plano @ g=32)** bajando el error MoE **`-31.1 %`** al mismo presupuesto exacto de bytes (`24.0` bpw-sum).
+5. **Prueba real de 3 niveles `NVMe → RAM → VRAM` (`18.56 GB Q4_K_M`):** corre estable sin OOM (`7,050 MiB` VRAM, `7.1–10.0 tok/s`). Con KLD real contra `Q4_K_M`, `IQ3_XXS` (`0.0837` nats, `86.8 %` Top-1) confirma mayor fidelidad que `IQ2_M` (`0.1145` nats, `83.8 %` Top-1), y `Qwen3.5-9B + DFlash2` alcanza `147.5–189.9 tok/s` (`58.8 tok/s` a 32.6K llenos).
+6. **Resultados negativos documentados con rigor:** offloading denso `>8 GB` en DDR4 single-channel (`2–6 tok/s`), `iq4_nl` KV (`7.1×` más lento), `q8_0-q4_0` KV sin kernel FA compilado en `b13718`, `q4_0` KV en `Qwen2.5-7B` (fijado a `q8_0`), `--no-op-offload` con `-ub 2048` (`8×` más lento en prefill), `Top-5` en Qwen3-30B (`0.248` nats) y `Top-4` en Qwen3.5-35B (`0.256` nats).
 
 ---
 
@@ -51,13 +54,13 @@ python -m anm models
 # Consultar VRAM libre en vivo (Auto-Sizing seguro con navegador abierto)
 python -m anm vram
 
-# Levantar interfaz web monocromática SSE + API OpenAI (/v1/*)
-python -m anm serve --model qwen3_coder_30b --ctx 32k --port 8765
+# Levantar interfaz web monocromática endurecida SSE + API OpenAI (/v1/* con Bearer key)
+python -m anm serve --model qwen35_35b_moe --ctx 32k --port 8765
 
-# Regenerar las 4 tarjetas PNG de control de calidad desde results/
+# Regenerar las 5 tarjetas PNG de control de calidad desde results/
 python -m anm scorecard
 
-# Ejecutar suite completa de pruebas unitarias (15 tests)
+# Ejecutar suite completa de pruebas unitarias y de seguridad (16 tests)
 python -m unittest discover -s tests -v
 ```
 
@@ -81,6 +84,7 @@ python -m unittest discover -s tests -v
 | **Fase 10** | ANM-v8 Pure: MoE Extremo (`Top-6` + `DFlash` pico `88.2 tok/s`) e Hipocampo | [FASE10_MOE_EXTREMO_TOPK_DFLASH_Y_HIPOCAMPO.md](docs/FASE10_MOE_EXTREMO_TOPK_DFLASH_Y_HIPOCAMPO.md) | [results/phase10/](results/phase10/phase10_extreme_moe_results.json) |
 | **Fase 11A** | `DFlash p-min=0.55` (`77.3%` acc), `q4_0` vs `iq4_nl`, Tool REPL, Scorecards | [FASE11A_SPEC_GATE_GRAFO_Y_SCORECARDS.md](docs/FASE11A_SPEC_GATE_GRAFO_Y_SCORECARDS.md) | [results/phase11/](results/phase11/phase11a_results.json) |
 | **Fases 11B–13** | Stock PC vs `32K`, Acantilado `4.1 GiB`, 3-Niveles `18.6 GB` NVMe y Empaquetado | [FASE11B_12_13_PINNING_3NIVELES_Y_EMPAQUETADO.md](docs/FASE11B_12_13_PINNING_3NIVELES_Y_EMPAQUETADO.md) | [phase11b_context_and_stock.json](results/phase11/phase11b_context_and_stock.json) · [phase12_three_tier_nvme.json](results/phase12/phase12_three_tier_nvme.json) |
+| **Fase 14** | Hardening `ANM-v8.3`, Baseline Justo `--moe-cache-fit` @ 24K, KLD Real y Arquitectura `ANM-v9` (`SRAC + Water-Filling`) | [FASE14_HARDENING_BENCHMARKS_Y_ANM_V9.md](docs/FASE14_HARDENING_BENCHMARKS_Y_ANM_V9.md) | [exp1_ubatch_and_hybrid.json](results/phase14/exp1_ubatch_and_hybrid.json) · [exp2_kld_real.json](results/phase14/exp2_kld_real.json) · [exp3_pase_c_and_anm_v9_gates.json](results/phase14/exp3_pase_c_and_anm_v9_gates.json) |
 | **RFC C++** | Parche Layer-Adaptive Top-K para `llama.cpp` | [RFC_LAYER_ADAPTIVE_TOPK_LLAMACPP.md](docs/RFC_LAYER_ADAPTIVE_TOPK_LLAMACPP.md) | — |
 
 ---

@@ -1,0 +1,53 @@
+{
+  "ts": 1798323820.4685109,
+  "M1_dram_contention": {
+    "cpu_only_gbs": 19.97,
+    "h2d_only_gbs": 6.66,
+    "concurrent_cpu_gbs": 16.52,
+    "concurrent_h2d_gbs": 6.66,
+    "concurrent_total_gbs": 23.17,
+    "cpu_slowdown_under_h2d_pct": 17.3,
+    "h2d_slowdown_under_cpu_pct": -0.0
+  },
+  "M4_wddm_handoff": {
+    "wddm_stream_wait_value_supported": true,
+    "roundtrip_4kb_mean_us": 26.8,
+    "roundtrip_4kb_p50_us": 20.1,
+    "roundtrip_4kb_p95_us": 40.3,
+    "per_handoff_est_us": 13.4,
+    "token_48layer_sync_tax_ms": 1.28,
+    "srac_share_of_19ms_token_pct": 6.8
+  },
+  "M6_nvme_unbuffered": {
+    "chunk_bytes": 1638400,
+    "target_gb": 18.56,
+    "qd1_gbs": 1.08,
+    "qd1_ms_per_expert": 1.522,
+    "qd4_gbs": 2.29,
+    "qd4_ms_per_expert": 0.715,
+    "qd8_gbs": 2.2,
+    "qd8_ms_per_expert": 0.744
+  },
+  "IdeaB_real_gguf_nested_bitplanes": {
+    "tensor": "blk.0.ffn_gate_exps.weight",
+    "dims": [
+      2048,
+      768,
+      128
+    ],
+    "n_real_experts_tested": 8,
+    "rel_output_err_base_2p5bpw": 0.3961,
+    "rel_output_err_base_plus_p1_nested": 0.1108,
+    "rel_output_err_base_plus_p1_thin": 0.1442,
+    "residual_error_reduction_factor": 3.57,
+    "expert_orthogonality_mean_abs_cos": 0.0289,
+    "expert_orthogonality_max_cos": 0.0604,
+    "drop8_err_no_renorm": 0.1157,
+    "drop8_err_with_renorm": 0.1313,
+    "non_renorm_beats_renorm": true,
+    "moe_err_uniform_base_20b": 0.3905,
+    "moe_err_waterfill_same_bytes_20b": 0.269,
+    "moe_err_waterfill_qual_25b": 0.2165,
+    "moe_err_waterfill_noskip_27p5b": 0.1889
+  }
+}

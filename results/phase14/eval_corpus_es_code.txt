@@ -1,0 +1,1115 @@
+# INFORME TÉCNICO DE INVESTIGACIÓN: PROYECTO ANM → ANM-v2 (CEMA)
+## Viabilidad física, arquitectura revisada, análisis roofline y prototipo experimental en hardware doméstico (RTX 4060 8 GB + Ryzen 5 5500)
+
+---
+
+## 0. Veredicto Ejecutivo (Sin Adornos)
+
+1. **¿Es viable ejecutar un modelo *denso* que requiere >80 GB de VRAM en este equipo (RTX 4060 8 GB + Ryzen 5 5500 + 16 GB DDR4 + NVMe Gen3) a velocidad interactiva?**
+   **NO. Es físicamente imposible mediante cualquier optimización de software.**
+   En decodificación autorregresiva (`batch = 1`), generar cada token obliga a leer **todos** los parámetros activos ($W_{\text{act}}$) exactamente una vez. Para un modelo denso de 80 GB, ninguna caché LRU/LFU ni carga anticipada puede evitar el principio del palomar ($W_{\text{act}} \gg \text{VRAM} + \text{RAM}$): cada token choca contra el NVMe (~1.81–1.88 GB/s medidos en frío → **~0.02–0.04 tok/s**, es decir, 25–50 segundos *por token*). Incluso ampliando a 128 GB de RAM DDR4 dual-channel (~37 GB/s efectivos), un modelo denso de 80 GB en CPU está físicamente topado a **~0.40–0.50 tok/s** (y streamearlo a la GPU por el bus PCIe 3.0 x8 de este equipo sería **peor**: ~0.07 tok/s).
+2. **¿Es viable el objetivo original (acceder a capacidades de razonamiento, programación, matemáticas y análisis de alta calidad en una RTX 4060 de 8 GB sin hardware de centro de datos)?**
+   **SÍ — pero SOLO rompiendo la ecuación $W_{\text{act}} = W_{\text{total}}$ y rediseñando la propuesta inicial ANM-v1 en cuatro puntos estructurales.**
+   La vía físicamente viable es **ANM-v2 (CEMA: *Compute-in-Place, Shared-Core & Adaptive Memory Architecture*)**:
+   - **Núcleo base compartido residente en VRAM** (7B/8B Q4_K_M ≈ 4.24 GB + KV ≈ 0.54 GB → ~44 tok/s en RTX 4060) en lugar de un "cerebro" y "especialistas" como modelos completos separados.
+   - **Especialistas rápidos como adaptadores LoRA/DoRA (30–150 MB)** que se intercambian en **~5–25 ms** (RAM→VRAM) o **~15–85 ms** (NVMe→VRAM), en lugar de recargar modelos 7B completos de 4.25 GB cada vez (~0.7–2.3 s) y destruir la caché KV.
+   - **Regla de Cómputo In-Situ (*Compute-in-Place*, Fiddler/KTransformers)** para cualquier capa o experto MoE disperso que resida en RAM: ejecutarlo directamente en CPU sin arrastrar GB de pesos por el cuello de botella PCIe 3.0 x8.
+   - **Escalado de cómputo en tiempo de inferencia (*Test-Time Compute*, Snell et al. 2024) + Oráculo Determinista de Ejecución (Python/SQL) + Memoria Procedimental/Episódica (SQLite+FTS5)** para multiplicar la calidad efectiva en problemas verificables sin requerir 100B parámetros densos.
+
+---
+
+## 1. Auditoría Empírica del Hardware Real (Medido en Este Equipo)
+
+Antes de teorizar, se inspeccionó el hardware real mediante `nvidia-smi`, WMI y microbenchmarks directos en Python + CUDA Driver API (`nvcuda.dll`) + lectura NVMe sin caché del SO (`FILE_FLAG_NO_BUFFERING`) en [`anm/hw_probe.py`](../anm/hw_probe.py).
+
+### Tres cuellos de botella físicos descubiertos directamente en tu PC
+
+| Descubrimiento empírico | Evidencia medida en este equipo | Impacto arquitectónico crítico |
+| :--- | :--- | :--- |
+| **1. Enlace GPU limitado a PCIe 3.0 x8** | `nvidia-smi`: `pcie.link.gen.max = 3`, `width.max = 8`. Causa: Ryzen 5 5500 (Cezanne) solo ofrece PCIe 3.0 y RTX 4060 solo cablea 8 carriles (`x8`). | Techo teórico unidireccional = **7.88 GB/s**. Medido real pinned H2D/D2H = **5.62–6.17 GB/s** (y solo **3.34–4.48 GB/s** en memoria paginable). **Refuta cualquier arquitectura que streamee pesos pesados RAM→GPU por token.** |
+| **2. RAM instalada en Single-Channel (1×16 GB)** | WMI `Win32_PhysicalMemory`: un único DIMM `A-DATA 16 GB DDR4-3200` en `P0 CHANNEL A`. | Ancho de banda teórico de RAM cortado a la **mitad**: **25.6 GB/s** pico (vs. 51.2 GB/s en dual-channel). Medido bajo carga real OpenBLAS matvec = **13.1–14.4 GB/s** (~18.5 GB/s en C/AVX2 limpio). Además, solo quedan ~11.5 GB útiles tras Windows 11. |
+| **3. Caída de 7.2× en lectura aleatoria NVMe** | Disco `C:`: `GIGABYTE G325E1TB` (PCIe 3.0 x4 DRAM-less HMB, spec 2.4 GB/s). Medido sin caché OS (`FILE_FLAG_NO_BUFFERING`): **1.63–1.88 GB/s** secuencial (bloques 4 MiB) vs. **0.205–0.261 GB/s** aleatorio (64 KiB). | Todo shard en SSD **debe** almacenarse contiguo, alineado a 4 KiB y empaquetado en bloques ≥4 MiB (*Row-Column Bundling*, Apple 2023). Cargar neuronas o tensores dispersos sueltos desde NVMe destruye el rendimiento en un factor de 7×. |
+
+### Resumen de calibración de hardware (`anm/hw_probe.py`)
+
+| Recurso / Métrica | Especificación teórica | Medido en vivo (2 corridas) | Observaciones técnicas |
+| :--- | :--- | :--- | :--- |
+| **GPU VRAM (RTX 4060 8 GB GDDR6)** | 272 GB/s (128-bit, 17 Gbps) | 51.5–92.4 GB/s (DMA Copy Engine bajo carga 3D activa) | Con sistema dedicado sin carga 3D, kernels SM de inferencia (`llama.cpp`/cuBLAS) alcanzan ~212 GB/s (~78% del pico). VRAM útil bajo Windows WDDM limpio: **~7.0 GB** (de 8.188 GiB físicos). |
+| **PCIe 3.0 x8 Pinned H2D / D2H** | 7.88 GB/s | **5.62–6.06 GB/s** (H2D) / **5.74–6.17 GB/s** (D2H) | ~77% de eficiencia útil sobre PCIe 3.0 x8. Usar `cuMemAllocHost` (pinned) es **+35% a +70%** más rápido que memoria paginable. |
+| **PCIe 3.0 x8 Pageable H2D** | < 7.88 GB/s | **3.34–4.48 GB/s** | Doble copia interna por driver CUDA si no se usa staging pinned. |
+| **Latencia transferencia 4 MiB (Pinned)** | ~0.51 ms | **0.724–0.754 ms** | Un adaptador LoRA de 64 MiB cruza PCIe en **~10.6 ms**; un modelo 7B Q4 (4.24 GB) tarda **~700 ms**. |
+| **Solapamiento Async H2D + CPU** | ≤ 2.0× (cota ideal) | **1.17×–1.23×** (en matvec 2048²) | Validado con `cuMemcpyHtoDAsync_v2` en stream dedicado. |
+| **RAM 1×16 GB DDR4-3200 (Single-Ch)** | 25.6 GB/s | **13.10–14.43 GB/s** (OpenBLAS matvec) | En dual-channel (2 DIMMs) el techo pasa a 51.2 GB/s (~37–40 GB/s reales). |
+| **CPU Ryzen 5 5500 (6C/12T Zen 3, 16 MB L3)** | 384 GFLOP/s FP32 (AVX2, sin AVX-512 ni AMX) | **57.2–136.0 GFLOP/s** (OpenBLAS bajo carga de escritorio) | En sistema limpio ~180–200 GFLOP/s. El prefill en CPU de modelos grandes es catastróficamente lento (minutos). |
+| **NVMe GIGABYTE G325E1TB (frío, 4 MiB seq)** | 2.40 GB/s | **1.63–1.88 GB/s** | Medido con `FILE_FLAG_NO_BUFFERING` (sin engaño de caché del SO). |
+| **NVMe GIGABYTE G325E1TB (frío, 64 KiB rand)** | N/A | **0.205–0.261 GB/s** | Caída de **7.2×–7.9×** respecto a lectura secuencial. |
+
+---
+
+## 2. Respuestas Rigurosas a las 10 Preguntas de Investigación (Sección 6)
+
+### 1. ¿Es técnicamente posible ejecutar modelos de >80 GB de VRAM en 8 GB de VRAM?
+- **Ejecución funcional (producir tokens):** Sí, mediante offloading capa a capa (FlexGen, AirLLM) o `mmap` + ejecución híbrida (llama.cpp, KTransformers).
+- **Ejecución interactiva (≥ 8–15 tok/s):**
+  - **Modelos densos (>80 GB activos):** **NO.** Limitados por el ancho de banda del nivel donde residan los pesos ($1.88 / 80 \approx 0.02\text{ tok/s}$ desde SSD; $37 / 80 \approx 0.46\text{ tok/s}$ desde 128 GB de RAM dual-channel).
+  - **Modelos MoE ultra-dispersos (>80 GB totales, pero 3B–6B activos/token):** **SÍ, pero requiere suficiente RAM para evitar el SSD** (por ejemplo, un 100B-A6B en INT4 ocupa ~60.6 GB: inviable en 16 GB RAM a 0.89 tok/s, pero **~10.6 tok/s** en 64 GB dual-channel).
+
+### 2. ¿Qué rendimiento sería razonable esperar?
+- **7B Dense INT4 (Q4_K_M, 100% VRAM RTX 4060):** **~40–48 tok/s** decode, **~0.36 s** prefill (512 tok). Con especulación **EAGLE-3** (*arXiv:2503.01840*), hasta **~65–95 tok/s** efectivos.
+- **14B Dense INT4 (híbrido VRAM+RAM):** **~4.6 tok/s** en 1×16 GB single-channel; **~8.2 tok/s** en dual-channel.
+- **30B-A3B MoE (p. ej. Qwen3-30B-A3B):**
+  - En tu **1×16 GB actual**: **~12.7 tok/s** en `IQ3_XS` (12.94 GB total, 0 GB SSD); en `Q4_K_M` (18.19 GB) roza el desbordamiento a SSD (~7.3 tok/s nominales, con riesgo de caída brusca a <2 tok/s si el SO usa >4.5 GB).
+  - En **64 GB Dual-Channel**: **~19.5 tok/s** en `Q4_K_M`, sin tocar SSD.
+- **70B Dense INT4 (42.44 GB):** **~0.07 tok/s** en 16 GB RAM (thrashing SSD); **~0.79 tok/s** en 64 GB dual-channel (solo útil offline/batch; prefill de 512 tok tarda >5 minutos).
+- **100B Dense INT4 (60.62 GB):** **~0.04 tok/s** en 16 GB; **~0.53 tok/s** en 64 GB dual-channel.
+- **100B-A6B MoE INT4 (60.62 GB total, 6B activos):** **~0.89 tok/s** en 16 GB; **~10.6 tok/s** en 64 GB dual-channel.
+
+### 3. ¿Qué parte del modelo debe permanecer SIEMPRE en GPU (VRAM)?
+Por orden estricto de rentabilidad (FLOPs/byte y frecuencia de reutilización):
+1. **Caché KV** (en FP16 o cuantizada Q8/KIVI; se lee entera en cada token y requiere el ancho de banda de 272 GB/s de GDDR6 + FlashAttention).
+2. **Capas de Atención (`Q, K, V, O`), Embeddings, LayerNorms, Router/Gate MoE y `lm_head`** (son pequeñas, densas y se ejecutan en el 100% de los tokens).
+3. **Núcleo base compartido** (en ANM-v2: 7B/8B Q4_K_M completo) **+ pool de adaptadores LoRA calientes** (256–512 MB reservados) **o expertos compartidos + neuronas "calientes"** (*PowerInfer*, Song et al. 2023).
+
+### 4. ¿Qué parte puede ejecutarse en CPU?
+- **Expertos dispersos (FFN MoE) fríos** que residen en RAM (*Fiddler*, arXiv:2402.07703; *KTransformers*; `llama.cpp --n-cpu-moe`). Regla física: dado que en este PC $B_{\text{RAM}} \in [18.5, 37]\text{ GB/s} \gg B_{\text{PCIe}} \approx 6.06\text{ GB/s}$, ejecutar en CPU un experto que ya está en RAM es **3× a 6× más rápido** que copiar sus pesos por PCIe 3.0 x8 a la GPU (en `batch = 1`), porque solo viajan activaciones de ~16–32 KB.
+- **E
+
+# FASE 10 — ANM-v8 Pure Core: MoE Extremo (>8 GB) a 63–88 tok/s en 8 GB VRAM, Poda Dinámica Top-K, DFlash Emparejado e Hipocampo en Reposo
+
+**Fecha:** 2026-12-26  
+**Hardware medido:** AMD Ryzen 5 5500 (6C/12T) · NVIDIA RTX 4060 8 GB (`8,188 MiB`, PCIe 3.0 x8) · 1×16 GB DDR4-3200 Single-Channel (~22.6 GB/s) · NVMe 1 TB  
+**Motor:** `llama.cpp b13718` CUDA 13.5 (`bin/llama-cpp/llama-server.exe`) + `anm/core/` (ANM-v8 Pure Core)  
+**Datos crudos verificados:** [`results/phase10/phase10_extreme_moe_results.json`](../results/phase10/phase10_extreme_moe_results.json)  
+**Script reproducible:** [`anm/phase10_extreme_moe.py`](../anm/phase10_extreme_moe.py)  
+**Pruebas unitarias:** `tests/test_anm.py` — **15/15 OK (`2.219 s`)**
+
+---
+
+## 1. Principio de Pureza (Cero Atajos) y Alcance Aprobado
+
+En Fase 10 se eliminaron permanentemente **todos** los atajos de respuesta externa y se rechazó usar un modelo pequeño como sustituto del modelo grande:
+
+1. **Eliminación total de trucos/atajos:**
+   - Se borró `try_eval_direct_arithmetic` de `anm/core/sandbox.py` y el modo `direct_math` de `anm/core/router.py`.
+   - Toda respuesta matemática, lógica, factual o de programación proviene **100% de la red neuronal** (los 6 probes de evaluación de Fase 10 son 100% puros, incluidos `P5_es_math_div` y `P6_es_prec`).
+   - La sandbox persistente (`PersistentSandbox`) **bloquea `builtins.input`** dentro del worker (`<100 ms` fail-fast) y detecta I/O interactivo (`has_interactive_io()`) para evitar bloqueos de 23+ s como el ocurrido en pruebas en vivo de Fase 9.
+   - Se inyectó la fecha del sistema (`datetime.date.today().isoformat()`) como sensor ambiental básico en el prompt del sistema (sin revelar respuestas).
+
+2. **Foco arquitectónico (Ideas #2 y #3 aprobadas sobre modelos >8 GB):**
+   - **Idea #2:** Exprimir modelos MoE de **30B (~10.85 GB en disco, >8 GB VRAM)** directamente en la RTX 4060 de 8 GB combinando:
+     1. **Session Expert Priming** al arranque (calentamiento multi-dominio de la caché de expertos antes del Turno 1).
+     2. **Barrido agresivo de `--moe-cache-mib` + `--moe-cache-cpu-share` + KV `Q4_0`**.
+     3. **Poda dinámica Top-K en tiempo de ejecución** (`--override-kv qwen3moe.expert_used_count=int:K`, probando `K = 8, 7, 6, 5`).
+     4. **Especulación DFlash emparejada** (`Qwen3-Coder-30B-A3B-Instruct-UD-IQ2_M.gguf` `10.84 GB` + `Qwen3-Coder-30B-A3B-DFlash-Q4_K_M.gguf` `287 MB`).
+   - **Idea #3:** **Consolidación Cerebral en Reposo ("Hipocampo")** + **Confianza Epistémica por `logprobs`** + **Cancelación Cooperativa** en `anm/core/memory.py`, `anm/core/backend.py`, `anm/core/agent.py` y `anm/core/server.py`.
+
+---
+
+## 2. Resultados Experimentales Medidos en GPU Real
+
+> Convención explícita: **↑ Más es mejor** · **↓ Menos es mejor**.
+
+### Experimento 10.1 — Barrido de Caché MoE (`--moe-cache-mib` × `--moe-cache-cpu-share`) + Session Expert Priming
+**Modelo:** `Qwen3-30B-A3B-Instruct-2507-UD-IQ2_M.gguf` (`10.85 GB`, KV `Q4_0`, 3 probes puros de código Python `P1–P3`).
+
+| Perfil | Turno 1 `tok/s` (↑) | Promedio `tok/s` (↑) | Pico `tok/s` (↑) | Tiempo Total `s` (↓) | VRAM `MiB` (↓) | VRAM Libre `MiB` (↑) | Score Puro (↑) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `fit_no_priming_cold` (`--moe-cache-fit`, frío) | 29.63 | 43.92 | 51.12 | 28.92 | 6,529 | 1,659 | 3/3 (100%) |
+| `fit_with_priming` (`--moe-cache-fit` + Priming) | **54.73** | 54.98 | 56.60 | 15.06 | 6,540 | 1,648 | 3/3 (100%) |
+| `cache4800_share00` (`4800 MiB`, `share=0.0`) | 51.98 | 53.19 | 54.85 | 15.64 | 6,404 | 1,784 | 3/3 (100%) |
+| `cache5200_share00` (`5200 MiB`, `share=0.0`) | 56.89 | 57.87 | 59.52 | 14.27 | 6,803 | 1,385 | 3/3 (100%) |
+| `cache5200_share025` (`5200 MiB`, `share=0.25`) | 50.64 | 50.38 | 50.85 | 16.50 | 6,813 | 1,375 | 2/3 (66.7%)* |
+| `cache5200_share050` (`5200 MiB`, `share=0.50`) | 52.74 | 53.67 | 55.15 | 15.60 | 6,813 | 1,375 | 2/3 (66.7%)* |
+| **`cache5600_share00` (GANADOR)** | **61.40** | **61.80** | **62.52** | **13.36** | **7,203** | **985** | **3/3 (100%)** |
+
+*\*Nota técnica sobre `P2_dijkstra_py`: en los casos con `2/3`, `P2_dijkstra_py` alcanzó el límite fijo del benchmark (`max_tokens=320`) y se truncó antes del cierre del script.*
+
+**Hallazgos físicos clave (Exp 10.1):**
+1. **Session Expert Priming elimina el arranque en frío:** en `--moe-cache-fit` idéntico, el Turno 1 salta de `29.63 → 54.73 tok/s` (**`+84.7%`**) y el TTFT del Turno 1 cae de **`9,408 ms → 777 ms` (`12.1×` más rápido)**.
+2. **`--moe-cache-cpu-share 0.0` vence a `0.25` y `0.50` en DDR4 Single-Channel:** con solo ~22.6 GB/s de ancho de banda en RAM, recalcular expertos en CPU resulta más lento que subir el experto frío una sola vez por PCIe 3.0 x8 y retenerlo en la caché caliente de VRAM.
+3. **`cache5600_share00` logra `61.40 tok/s` ya desde el Turno 1** (`2.07×` más rápido que `--moe-cache-fit` en frío) manteniendo `985 MiB` libres para Windows/WDDM sin derrame.
+
+---
+
+### Experimento 10.2 — Poda Dinámica de Expertos Top-K (`qwen3moe.expert_used_count`)
+**Modelo:** `Qwen3-30B-A3B-Instruct-2507-UD-IQ2_M.gguf` (`10.85 GB`) + `cache5600_share00` + Priming, sobre 6 probes puros (3 Python + 1 historia ES + 2 matemática pura ES, `max_tokens=320`).
+
+| Top-K (`expert_used_count`) | Promedio `tok/s` (↑) | Pico `tok/s` (↑) | Turno 1 `tok/s` (↑) | Tiempo Total `s` (↓) | VRAM `MiB` (↓) | Score Puro (↑) | Detalle de probes |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `top-8` (stock) | 53.94 | 62.23 | 61.85 | 21.67 | 7,202 | 5/6 (83.3%) | 3/3 código, 2/2 math, falló `P4_es_ecuador` |
+| `top-7` | 58.24 | 68.88 | 64.28 | **17.47** | 7,202 | 5/6 (83.3%) | 3/3 código, 2/2 math, falló `P4_es_ecuador` |
+| **`top-6` (GANADOR)** | **63.48** | **75.28** | **71.25** | 17.80 | 7,203 | **5/6 (83.3%)** | 2/3 código (`P2` truncado en 320 tok), **pasó `P4_es_ecuador`**, 2/2 math |
+| `top-5` (rechazado) | 71.15 | 84.08 | 77.58 | 16.14 | 7,201 | 4/6 (66.7%) | Degradación real (`P2` truncado + `P4` falló) |
+
+**Hallazgos físicos clave (Exp 10.2):**
+- Reducir los expertos activos de `8 → 6` por token (`-25%` de lecturas de FFN por capa) entrega **`+17.7%` en promedio (`53.94 → 63.48 tok/s`) y `+21.0%` en pico (`62.23 → 75.28 tok/s`)** manteniendo el mismo score global (`5/6`, 0% pérdida neta y 0 MB de VRAM extra).
+- `top-7` es el punto ultraconservador (`58.24` prom / `68.88` pico, `3/3` código sin truncamientos, menor tiempo total `17.47 s`).
+- `top-5` demuestra el límite físico de calidad: alcanza `84.08 tok/s` pico pero cae a `4/6 (66.7%)`, por lo que la compuerta antialucinación lo descarta automáticamente.
+
+---
+
+### Experimento 10.3 — `Qwen3-Coder-30B-A3B` (`10.84 GB`) + Caché Extrema + Top-6 + DFlash Emparejado (`287 MB`)
+**Modelo:** `Qwen3-Coder-30B-A3B-Instruct-UD-IQ2_M.gguf` (`10.84 GB`) + `Qwen3-Coder-30B-A3B-DFlash-Q4_K_M.gguf` (`287 MB`), 6 probes puros (`max_tokens=320`).
+
+| Configuración | Promedio Global `tok/s` (↑) | Promedio Código `P1–P3` `tok/s` (↑) | Pico `tok/s` (↑) | Aceptación Draft (↑) | Tiempo Total `s` (↓) | VRAM `MiB` (↓) | Score Puro (↑) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `Coder30B_fit_K8` (stock fit) | 46.14 | 40.32 | 56.24 | — | 30.08 | 6,539 | 4/6 (66.7%) |
+| `Coder30B_bestCache_K8` (`5600 MiB`) | 53.84 | 50.58 | 60.68 | — | 22.77 | 7,204 | 4/6 (66.7%) |
+| **`Coder30B_bestCache_K6`** (`5600 MiB`, `K=6`) | **64.79** | 61.66 | 75.21 | — | 19.68 | 7,205 | 4/6 (66.7%) |
+| `Coder30B_bestCache_K6_ngram0MB` | 52.83 | 50.20 | 67.10 | 15.6% | 22.81 | 7,208 | 4/6 (66.7%) |
+| `Coder30B_bestCache_K8_DFlash_n8` (`5200 MiB`, `K=8`) | 52.27 | 59.07 | 68.61 | **33.3%** | 23.65 | 7,285 | **5/6 (83.3%)** |
+| **`Coder30B_bestCache_K6_DFlash_n8`** (`5200 MiB`, `K=6`) | 63.89 | **77.66** | **88.19** | 33.0% | **18.67** | 7,285 | 4/6 (66.7%) |
+| `Coder30B_fit_K6_DFlash_n8` (`fit`, `K=6`) | 54.41 | 63.62 | 70.33 | 33.0% | 21.78 | 6,740 | 4/6 (66.7%) |
+
+#### Descubrimiento Crítico por Dominio en `Coder30B_bestCache_K6_DFlash_n8`:
+El promedio global (`63.89 tok/s`) esconde una **asimetría brutal entre código y prosa en español**:
+
+| Probe | Dominio | Sin DFlash (`K6`, `tok/s`) | Con DFlash (`K6+DFlash`, `tok/s`) | Aceptación DFlash | Ganancia |
+|---|---|---:|---:|---:|---:|
+| `P1_lru_py` | Código Python | 58.62 | **63.16** | `222/504` (**44.0%**) | +7.7% |
+| `P2_dijkstra_py` | Código Python | 64.81 | **81.64** | `260/470` (**55.3%**) | +26.0% |
+| `P3_intervals_py` | Código Python | 61.56 | **88.19** | `204/296` (**68.9%**) | **+43.3%** |
+| `P5_es_math_div` | Math breve ES | 62.33 | **64.04** | `13/40` (32.5%) | +2.7% |
+| `P4_es_ecuador` | Prosa historia ES | **66.21** | 36.52 | `21/664` (**3.2%**) | **-44.8%** |
+| `P6_es_prec` | Prosa pasos ES | **75.21** | 49.80 | `40/328` (**12.2%**) | **-33.8%** |
+
+**Explicación física exacta:**
+1. En **código Python**, el modelo `DFlash` emparejado acierta entre **44.0% y 68.9%** de los tokens especulados (vs `2.8%` del borrador desajustado en Fase 7 — **`15×–24×` mejor aceptación**), disparando un modelo **30B de 10.84 GB a `77.66 tok/s` promedio en código y `88.19 tok/s` pico** dentro de una RTX 4060 de 8 GB (`7,285 MiB` VRAM, `903 MiB` libres).
+2. En **prosa en español**, el draft `Qwen3-Coder-DFlash` acierta solo `3.2%–12.2%`; cada verificación de 8 tokens rechazados en un MoE activa múltiples expertos distintos y cuesta ancho de banda PCIe/VRAM sin amortización, bajando la prosa de `66–75 tok/s` a `36–50 tok/s`.
+3. `ngram-cache` (0 MB) sobre MoE tiene solo `15.6%` de aceptación y **reduce** la velocidad promedio de `64.79 → 52.83 tok/s` po
+
+"""Streaming SSE + Synchronous llama.cpp CUDA Engine for ANM-v8.3 Pure Core.
+
+Hardened & calibrated upgrades (joint Antigravity + Claude Opus xhigh review):
+- Closes llama-server localhost side-door with random `--api-key <secret>` and `--no-slots`.
+- Slot isolation (`-np 2 -kvu`, `id_slot=0` for chat, `id_slot=1` for idle/v1) so background work
+  never evicts the user's active KV cache, allowing `-cram 0` on oversized MoEs to return 2 GB to Windows page cache.
+- Client-side `client_stop_substr` evaluated ONLY on `delta.content` (never aborts inside `<think>`!).
+- Optional `auto_size_vram=False` for reproducible benchmarks with strictly fixed `--moe-cache-mib`.
+"""
+
+from __future__ import annotations
+
+import http.client
+import json
+import secrets
+import socket
+import subprocess
+import tempfile
+import threading
+import time
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable, Generator, IO, Optional, Union
+
+from anm.core.registry import ModelProfile
+from anm.core.sandbox import strip_thinking
+
+
+class CancelHandle:
+    """Thread-safe per-request cooperative cancel handle that closes active HTTP sockets immediately."""
+
+    def __init__(self) -> None:
+        self.event = threading.Event()
+        self._lock = threading.Lock()
+        self._closers: list[Callable[[], None]] = []
+
+    def is_set(self) -> bool:
+        return self.event.is_set()
+
+    def reset(self) -> None:
+        with self._lock:
+            self.event.clear()
+            self._closers.clear()
+
+    def wait(self, timeout: Optional[float] = None) -> bool:
+        return self.event.wait(timeout=timeout)
+
+    def register(self, close_fn: Callable[[], None]) -> None:
+        with self._lock:
+            if self.event.is_set():
+                try:
+                    close_fn()
+                except Exception:
+                    pass
+            else:
+                self._closers.append(close_fn)
+
+    def unregister(self, close_fn: Callable[[], None]) -> None:
+        with self._lock:
+            self._closers = [c for c in self._closers if c is not close_fn]
+
+    def cancel(self) -> None:
+        with self._lock:
+            self.event.set()
+            closers = list(self._closers)
+            self._closers.clear()
+        for fn in closers:
+            try:
+                fn()
+            except Exception:
+                pass
+
+
+AbortLike = Optional[Union[threading.Event, CancelHandle]]
+
+
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def query_vram_status() -> tuple[int, int]:
+    """Return `(used_mib, free_mib)` from nvidia-smi so MoE cache auto-sizes around Firefox/apps."""
+    try:
+        out = subprocess.check_output(
+            ["nvidia-smi", "--query-gpu=memory.used,memory.free", "--format=csv,noheader,nounits"],
+            text=True,
+            timeout=4,
+        ).strip()
+        parts = [int(x.strip()) for x in out.splitlines()[0].split(",")]
+        return parts[0], parts[1]
+    except Exception:
+        return 0, 0
+
+
+def query_vram_mib() -> int:
+    return query_vram_status()[0]
+
+
+@dataclass
+class StreamResult:
+    text: str
+    thinking: str
+    prompt_tokens: int
+    cached_tokens: int
+    predicted_tokens: int
+    ttft_ms: float
+    wall_ms: float
+    decode_tps: float
+    mean_logprob: Optional[float] = None
+    min_logprob: Optional[float] = None
+    digit_min_logprob: Optional[float] = None
+    finish_reason: str = ""
+    draft_n: int = 0
+    draft_accepted: int = 0
+    aborted: bool = False
+
+
+class UniversalEngine:
+    """Single-model-resident llama-server controller with API-key auth, slot isolation, and client-side tool stops."""
+
+    def __init__(
+        self,
+        server_bin: Path,
+        profile: ModelProfile,
+        kv_disk_dir: Optional[Path] = None,
+        cache_ram_mib: Optional[int] = None,
+        parallel_slots: int = 2,
+        auto_size_vram: bool = True,
+    ) -> None:
+        self.server_bin = server_bin
+        self.profile = profile
+        self.kv_disk_dir = kv_disk_dir
+        # Default `-cram 0` on oversized MoEs (>8 GB) with 2 isolated slots returns 2 GB to OS page cache
+        self.parallel_slots = max(1, parallel_slots)
+        if cache_ram_mib is None:
+            is_oversized_moe = profile.cpu_moe or profile.moe_cache_fit or (profile.n_cpu_moe is not None)
+            self.cache_ram_mib = 0 if is_oversized_moe else 1024
+        else:
+            self.cache_ram_mib = cache_ram_mib
+        self.auto_size_vram = auto_size_vram
+        self.port = _free_port()
+        self.base_url = f"http://127.0.0.1:{self.port}"
+        self._api_key = secrets.token_urlsafe(24)
+        self._proc: Optional[subprocess.Popen] = None
+        self._log_file: Optional[IO[str]] = None
+        self._log_path: Optional[Path] = None
+        self._active_lora_key: Optional[tuple[tuple[int, float], ...]] = None
+        self.startup_ms: float = 0.0
+        self.warmup_ms: float = 0.0
+        self.vram_used_mib: int = 0
+        self.effective_moe_cache_mib: Optional[int] = None
+
+    def _compute_safe_moe_cache_mib(self) -> Optional[int]:
+        """Dynamically clamp `moe_cache_mib` to live free VRAM when `auto_size_vram=True`."""
+        p = self.profile
+        if p.moe_cache_mib is None:
+            return None
+        if not self.auto_size_vram:
+            return p.moe_cache_mib
+        _used, free_mib = query_vram_status()
+        if free_mib <= 0:
+            return min(p.moe_cache_mib, 3500)
+        # Accurate KV byte estimate per 1K tokens (hybrid DeltaNet models use ~1/4 KV of full attention)
+        is_hybrid = p.family == "qwen35_moe" or p.arch_kind == "hybrid_linear"
+        kv_scale = 0.28 if is_hybrid else 1.0
+        kv_per_k = (
+            27.0 if (p.cache_type_k == "q4_0" and p.cache_type_v == "q4_0") else (
+                40.0 if (p.cache_type_k == "q8_0" and p.cache_type_v == "q4_0") else 52.0
+            )
+        ) * kv_scale
+        slot1_extra = 4096 if self.parallel_slots > 1 else 0
+        total_ctx = p.ctx_size + slot1_extra
+        kv_est = int((total_ctx / 1024.0) * kv_per_k)
+        ub_extra = max(0, (p.ubatch_size - 256) // 4)
+        draft_est = 450 if p.draft_model_path is not None else 0
+        pinned_est = max(0, (48 - p.n_cpu_moe) * 210) if p.n_cpu_moe is not None else 0
+        safe_cap = max(1800, free_mib - p.nonexpert_reserve_mib - kv_est - ub_extra - draft_est - pinned_est - 650)
+        return min(p.moe_cache_mib, safe_cap)
+
+    def start(self, timeout_s: float = 120.0) -> None:
+        if self._proc is not None:
+            return
+        p = self.profile
+        # Unified KV buffer with headroom for isolated slot 1 (idle / /v1)
+        total_ctx = p.ctx_size + (4096 if self.parallel_slots > 1 else 0)
+        cmd = [
+            str(self.server_bin),
+            "-m", str(p.model_path),
+            "--host", "127.0.0.1",
+            "--port", str(self.port),
+            "--api-key", self._api_key,
+            "--no-slots",
+            "-ngl", "99",
+            "-c", str(total_ctx),
+            "-np", str(self.parallel_slots),
+            "-kvu",
+            "-t", str(p.threads),
+            "-fa", "on",
+            "-ctk", p.cache_type_k,
+            "-ctv", p.cache_type_v,
+            "-b", str(p.batch_size),
+            "-ub", str(p.ubatch_size),
+            "--cache-reuse", "256",
+            "-cram", str(self.cache_ram_mib),
+            "--reasoning-format", "deepseek",
+            "--no-ui",
+        ]
+        if p.no_op_offload:
+            cmd.append("--no-op-offload")
+        if self.kv_disk_dir is not None and self.cache_ram_mib > 0:
+            self.kv_disk_dir.mkdir(parents=True, exist_ok=True)
+            cmd.extend(["-cdisk", str(self.kv_disk_dir)])
+        if p.load_mode:
+            cmd.extend(["--load-mode", p.load_mode])
+        if p.override_kv:
+            cmd.extend(["--override-kv", ",".join(p.override_kv)])
+        if p.override_tensors:
+            cmd.extend(["-ot", ",".join(p.override_tensors)])
+        if p.moe_cache_fit:
+            cmd.append("--moe-cache-fit")
+        else:
+            if p.n_cpu_moe is not None:
+                cmd.extend(["-ncmoe", str(p.n_cpu_moe)])
+            elif p.cpu_moe:
+                cmd.append("--cpu-moe")
+            eff_cache = self._compute_safe_moe_cache_mib()
+            self.effective_moe_cache_mib = eff_cache
+            if eff_cache is not None:
+                cmd.extend(["--moe-cache-mib", str(eff_cache)])
+            if p.moe_cache_cpu_share is not None:
+                cmd.extend(["--moe-cache-cpu-share", str(p.moe_cache_cpu_share)])
+        if p.spec_type:
+            cmd.extend(["--spec-type", p.spec_type])
+        if p.draft_model_path is not None:
+            cmd.extend(["-md", str(p.draft_model_path), "-ngld", "99", "-ctkd", p.cache_type_k, "-ctvd", p.cache_type_v])
+        if p.draft_n_max is not None:
+            cmd.extend(["--spec-draft-n-max", str(p.draft_n_max)])
+        if p.draft_p_min is not None:
+            cmd.extend(["--spec-draft-p-min", str(p.draft_p_min)])
+        if p.draft_n_ubatch is not None:
+            cmd.extend(["--spec-draft-n-ubatch", str(p.draft_n_ubatch)])
+        if p.lora_paths:
+            cmd.extend(["--lora", ",".join(str(lp) for lp in p.lora_paths), "--lora-init-without-apply"])
+
+        tmp = tempfile.NamedTemporaryFile(mode="w", prefix="anm_v8_", suffix=".log", delete=False, encoding="utf-8")
+     
+
+"""Zero-Loss SQLite FTS5/BM25 Memory + Versioned Facts + Token-Exact Window Management (ANM-v8.3).
+
+Jointly designed with Claude Opus xhigh review to eliminate recursive summary Context Rot:
+- Full verbatim turns stored in SQLite FTS5 (`unicode61 remove_diacritics 2`, WAL mode, `busy_timeout=2000`),
+  chunked (~1000 chars, 15% overlap) with separated `prose` (weight 1.0) and `code` (weight 0.3) columns.
+- Safe sanitized FTS5 query builder (`try/except OperationalError` -> graceful fallback, never 500).
+- Anti-hallucination laundering: indexes user turns & verified tool outputs cleanly; unverified assistant text
+  is never promoted as trusted facts.
+- Versioned `facts` table with closed attribute vocabulary + append-only `facts_log` + monotonic `updated_ts`
+  guard where assistant inferences never overwrite explicit user facts.
+- 100% KV-Prefix-Stable: NEVER mutates `system_prompt` mid-session! Per-turn recall is injected compactly
+  into the current user turn (saved verbatim so Turn N+1 retains 100% KV prefix hit), and window trimming
+  uses exact `cache_n + prompt_n + predicted_n` dropping ~30% oldest messages in one batch only near `ctx - 4608`.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import sqlite3
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Any, Optional
+
+from anm.core.backend import CancelHandle
+from anm.graph_memory import GraphMemory
+
+_WORD_RE = re.compile(r"\w{2,}", re.UNICODE)
+_CODE_FENCE_RE = re.compile(r"```[\s\S]*?```")
+_STOPWORDS = frozenset(
+    {
+        "de", "la", "el", "en", "que", "los", "las", "del", "un", "una", "por", "para", "con", "sin",
+        "sobre", "como", "pero", "mas", "más", "este", "esta", "eso", "esto", "hola", "dime", "dame",
+        "the", "and", "for", "with", "that", "this", "from", "are", "was", "were", "what", "how", "can",
+    }
+)
+
+CANONICAL_SUBJECTS = frozenset({"user", "project", "hardware", "session"})
+CANONICAL_ATTRS = frozenset({"name", "hardware", "preference", "language", "project", "constraint", "goal", "stack"})
+
+
+def build_fts_query(text: str, max_terms: int = 20) -> Optional[str]:
+    """Sanitize arbitrary user text into a crash-proof FTS5 OR query (no `?`, `:`, `*`, `AND/OR` injection)."""
+    terms: list[str] = []
+    seen: set[str] = set()
+    for raw in _WORD_RE.findall(text.lower()):
+        if raw in _STOPWORDS or raw.isdigit() or raw in seen:
+            continue
+        seen.add(raw)
+        terms.append(raw)
+        if len(terms) >= max_terms:
+            break
+    if not terms:
+        return None
+    return " OR ".join(f'"{t}"' for t in terms)
+
+
+def _split_prose_and_code(text: str) -> tuple[str, str]:
+    codes = _CODE_FENCE_RE.findall(text)
+    prose = _CODE_FENCE_RE.sub(" ", text).strip()
+    return prose, "\n".join(codes).strip()
+
+
+def _chunk_text(text: str, size: int = 1000, overlap: int = 150) -> list[str]:
+    if not text:
+        return []
+    if len(text) <= size:
+        return [text]
+    out: list[str] = []
+    step = max(200, size - overlap)
+    for start in range(0, len(text), step):
+        seg = text[start : start + size]
+        if seg:
+            out.append(seg)
+        if start + size >= len(text):
+            break
+    return out
+
+
+class ConversationMemory:
+    """KV-prefix-invariant working memory backed by WAL SQLite FTS5/BM25 + Versioned Facts + GraphMemory."""
+
+    def __init__(
+        self,
+        graph_db: Path,
+        keep_recent_turns: int = 8,
+        max_history_chars: int = 48000,
+    ) -> None:
+        self.db_path = Path(graph_db)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.graph = GraphMemory(self.db_path)
+        self.keep_recent_turns = keep_recent_turns
+        self.max_history_chars = max_history_chars
+        self.session_id = uuid.uuid4().hex[:12]
+        self.history: list[dict[str, str]] = []
+        self._history_turns: list[int] = []
+        self._turn_counter: int = 0
+        self.last_total_tokens: int = 0
+        self.consolidations_done: int = 0
+        self.last_idle_note: str = ""
+        self._lock = threading.Lock()
+        self._db_lock = threading.Lock()
+        self.fts_enabled = self._init_fts_and_facts()
+
+    def _init_fts_and_facts(self) -> bool:
+        with self._db_lock:
+            self.graph.conn.execute("PRAGMA journal_mode=WAL")
+            self.graph.conn.execute("PRAGMA busy_timeout=2000")
+            self.graph.conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS facts (
+                    subject TEXT NOT NULL,
+                    attr TEXT NOT NULL,
+                    value TEXT NOT NULL,
+                    source TEXT NOT NULL DEFAULT 'user',
+                    confidence REAL NOT NULL DEFAULT 1.0,
+                    updated_ts REAL NOT NULL,
+                    PRIMARY KEY (subject, attr)
+                );
+                CREATE TABLE IF NOT EXISTS facts_log (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    subject TEXT NOT NULL,
+                    attr TEXT NOT NULL,
+                    value TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    updated_ts REAL NOT NULL
+                );
+                """
+            )
+            try:
+                self.graph.conn.execute(
+                    """
+                    CREATE VIRTUAL TABLE IF NOT EXISTS turns_fts USING fts5(
+                        prose,
+                        code,
+                        session_id UNINDEXED,
+                        turn_idx UNINDEXED,
+                        role UNINDEXED,
+                        verified UNINDEXED,
+                        raw_text UNINDEXED,
+                        created_ts UNINDEXED,
+                        tokenize='unicode61 remove_diacritics 2'
+                    )
+                    """
+                )
+                self.graph.conn.commit()
+                return True
+            except sqlite3.OperationalError:
+                self.graph.conn.commit()
+                return False
+
+    def upsert_fact(
+        self,
+        subject: str,
+        attr: str,
+        value: str,
+        source: str = "user",
+        confidence: float = 1.0,
+        updated_ts: Optional[float] = None,
+    ) -> bool:
+        """Store versioned canonical fact with append-only log; assistant inferences never overwrite user facts."""
+        subj = subject.strip().lower()
+        at = attr.strip().lower()
+        val = value.strip()
+        if subj not in CANONICAL_SUBJECTS or at not in CANONICAL_ATTRS or not val:
+            return False
+        ts = updated_ts if updated_ts is not None else time.time()
+        with self._db_lock:
+            self.graph.conn.execute(
+                "INSERT INTO facts_log(subject, attr, value, source, updated_ts) VALUES (?, ?, ?, ?, ?)",
+                (subj, at, val, source, ts),
+            )
+            self.graph.conn.execute(
+                """
+                INSERT INTO facts(subject, attr, value, source, confidence, updated_ts)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(subject, attr) DO UPDATE SET
+                    value = excluded.value,
+                    source = excluded.source,
+                    confidence = excluded.confidence,
+                    updated_ts = excluded.updated_ts
+                WHERE excluded.updated_ts >= facts.updated_ts
+                  AND (facts.source != 'user' OR excluded.source = 'user')
+                """,
+                (subj, at, val, source, confidence, ts),
+            )
+            self.graph.conn.commit()
+        return True
+
+    def list_facts(self) -> list[dict[str, Any]]:
+        with self._db_lock:
+            rows = self.graph.conn.execute(
+                "SELECT subject, attr, value, source, updated_ts FROM facts ORDER BY updated_ts DESC"
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def _index_turn_fts(self, turn_idx: int, role: str, text: str, verified: int = 0) -> None:
+        if not self.fts_enabled or not text.strip():
+            return
+        # Anti-hallucination laundering: index user turns & verified tool outputs; skip unverified assistant prose
+        if role == "assistant" and not verified:
+            return
+        prose, code = _split_prose_and_code(text)
+        p_chunks = _chunk_text(prose, size=1000, overlap=150) or [""]
+        c_chunks = _chunk_text(code, size=1000, overlap=150) or [""]
+        n = max(len(p_chunks), len(c_chunks))
+        now = time.time()
+        with self._db_lock:
+            for i in range(n):
+                pc = p_chunks[i] if i < len(p_chunks) else ""
+                cc = c_chunks[i] if i < len(c_chunks) else ""
+                raw = (pc + ("\n" + cc if cc else "")).strip()[:1200]
+                self.graph.conn.execute(
+                    "INSERT INTO turns_fts(prose, code, session_id, turn_idx, role, verified, raw_text, created_ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (pc, cc, self.session_id, turn_idx, role, verified, raw, now),
+                )
+            self.graph.conn.commit()
+
+    def add_messages(self, msgs: list[dict[str, str]], verified_tool_output: str = "") -> None:
+        """Append exact sent/received turn messages to working window and index verbatim in SQLite FTS5."""
+        with self._lock:
+            self._turn_counter += 1
+            tidx = self._turn_counter
+            for m in msgs:
+                self.history.append({"role": m["role"], "content": m["conte
+
+"""Analytical & hardware-calibrated roofline calculator for LLM local inference.
+
+Models 7B, 14B, 32B, 70B, 100B dense architectures and sparse MoE comparators
+across FP16, INT8, INT4, INT3, and INT2 on the target hardware (Ryzen 5 5500 +
+RTX 4060 8GB PCIe 3.0 x8 + 1x16GB single-channel vs 2x32GB dual-channel DDR4-3200
++ GIGABYTE G325E1TB NVMe Gen3).
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass
+
+
+@dataclass(frozen=True)
+class ModelSpec:
+    name: str
+    params_b: float
+    active_params_b: float
+    layers: int
+    n_kv_heads: int
+    head_dim: int
+    is_moe: bool = False
+
+
+@dataclass(frozen=True)
+class QuantSpec:
+    name: str
+    bpw: float          # Realistic effective bits-per-weight incl. group scales/headers
+    cpu_dequant_eff: float  # Efficiency factor on Ryzen 5 5500 AVX2 (no AVX-512)
+    quality_note: str
+
+
+@dataclass(frozen=True)
+class MachineConfig:
+    name: str
+    vram_usable_gb: float
+    ram_usable_gb: float
+    vram_bw_gb_s: float        # Effective sustained GDDR6 decode BW
+    pcie_h2d_gb_s: float       # Effective pinned PCIe 3.0 x8 H2D BW
+    ram_bw_gb_s: float         # Effective DDR4 sustained read BW
+    ssd_seq_gb_s: float        # Effective NVMe sequential read BW
+    ssd_rand_gb_s: float       # Effective NVMe random/unbundled read BW
+    gpu_fp16_tflops: float     # Sustained RTX 4060 FP16 Tensor prefill TFLOPS
+    cpu_gflops: float          # Sustained Ryzen 5 5500 AVX2 prefill GFLOPS
+
+
+MODELS: list[ModelSpec] = [
+    ModelSpec("7B-Dense", 7.0, 7.0, layers=32, n_kv_heads=8, head_dim=128),
+    ModelSpec("14B-Dense", 14.0, 14.0, layers=40, n_kv_heads=8, head_dim=128),
+    ModelSpec("32B-Dense", 32.0, 32.0, layers=64, n_kv_heads=8, head_dim=128),
+    ModelSpec("70B-Dense", 70.0, 70.0, layers=80, n_kv_heads=8, head_dim=128),
+    ModelSpec("100B-Dense", 100.0, 100.0, layers=96, n_kv_heads=8, head_dim=128),
+    ModelSpec("30B-A3B-MoE", 30.0, 3.3, layers=48, n_kv_heads=4, head_dim=128, is_moe=True),
+    ModelSpec("100B-A6B-MoE", 100.0, 6.0, layers=64, n_kv_heads=8, head_dim=128, is_moe=True),
+]
+
+QUANTS: list[QuantSpec] = [
+    QuantSpec("FP16", 16.0, 0.95, "Referencia sin perdida"),
+    QuantSpec("INT8 (Q8_0)", 8.5, 0.90, "Casi sin perdida (+0.01 PPL)"),
+    QuantSpec("INT4 (Q4_K_M)", 4.85, 0.82, "Punto optimo (+0.15 PPL)"),
+    QuantSpec("INT3 (IQ3_XS)", 3.45, 0.72, "Degradacion moderada; requiere imatrix"),
+    QuantSpec("INT2 (IQ2_XXS)", 2.35, 0.62, "Colapso en <=14B; usable con cautela en >=70B"),
+]
+
+# Calibrated clean-system machine profiles anchored to live hw_probe measurements:
+# Measured on this PC: PCIe 3.0 x8 pinned H2D = 6.06 GB/s, NVMe cold seq = 1.88 GB/s,
+# NVMe cold rand 64KB = 0.261 GB/s, live 1x16GB OpenBLAS matvec = 14.43 GB/s (clean C/AVX2 ~18.5 GB/s).
+TARGET_16GB_SINGLE = MachineConfig(
+    name="Target Actual (RTX 4060 8GB + 1x16GB Single-Ch DDR4-3200 + NVMe Gen3)",
+    vram_usable_gb=7.0,
+    ram_usable_gb=11.5,
+    vram_bw_gb_s=212.0,   # ~78% of 272 GB/s GDDR6 (idle SM kernel sustained)
+    pcie_h2d_gb_s=6.06,   # Empirically measured PCIe 3.0 x8 pinned H2D
+    ram_bw_gb_s=18.5,     # Clean dedicated single-channel DDR4-3200 (measured 14.43 GB/s under live load)
+    ssd_seq_gb_s=1.88,    # Empirically measured GIGABYTE G325E1TB cold unbuffered 4MB seq
+    ssd_rand_gb_s=0.261,  # Empirically measured GIGABYTE G325E1TB cold unbuffered 64KB rand
+    gpu_fp16_tflops=20.0, # ~66% of 30.2 TFLOPS dense FP16
+    cpu_gflops=180.0,     # Ryzen 5 5500 6C AVX2 clean sustained (measured 136 GFLOPS under live load)
+)
+
+UPGRADED_64GB_DUAL = MachineConfig(
+    name="Target Ampliado (RTX 4060 8GB + 2x32GB Dual-Ch DDR4-3200 + NVMe Gen3)",
+    vram_usable_gb=7.0,
+    ram_usable_gb=56.0,
+    vram_bw_gb_s=212.0,
+    pcie_h2d_gb_s=6.06,
+    ram_bw_gb_s=37.0,     # ~2x single-channel in dual-channel DDR4-3200 (51.2 GB/s peak)
+    ssd_seq_gb_s=1.88,
+    ssd_rand_gb_s=0.261,
+    gpu_fp16_tflops=20.0,
+    cpu_gflops=200.0,
+)
+
+UPGRADED_128GB_DUAL = MachineConfig(
+    name="Target Ampliado (RTX 4060 8GB + 4x32GB Dual-Ch DDR4-3200 + NVMe Gen3)",
+    vram_usable_gb=7.0,
+    ram_usable_gb=118.0,
+    vram_bw_gb_s=212.0,
+    pcie_h2d_gb_s=6.06,
+    ram_bw_gb_s=36.0,
+    ssd_seq_gb_s=1.88,
+    ssd_rand_gb_s=0.261,
+    gpu_fp16_tflops=20.0,
+    cpu_gflops=200.0,
+)
+
+
+@dataclass
+class RooflineResult:
+    machine: str
+    model: str
+    quant: str
+    weights_gb: float
+    active_weights_gb: float
+    kv_cache_4k_gb: float
+    runtime_overhead_gb: float
+    total_mem_needed_gb: float
+    vram_weights_gb: float
+    ram_weights_gb: float
+    ssd_weights_gb: float
+    bw_req_for_15tps_gb_s: float
+    cold_load_time_s: float
+    pcie_full_transfer_s: float
+    decode_tps_split_inplace: float
+    decode_tps_naive_pcie_stream: float
+    prefill_512tok_time_s: float
+    regime: str
+
+
+def kv_cache_gb(model: ModelSpec, seq_len: int = 4096, bytes_per_elem: int = 2) -> float:
+    """FP16 KV cache size in GB (1e9 bytes) for GQA Transformer."""
+    total_bytes = 2 * model.layers * model.n_kv_heads * model.head_dim * seq_len * bytes_per_elem
+    return total_bytes / 1e9
+
+
+def evaluate_config(
+    model: ModelSpec,
+    quant: QuantSpec,
+    hw: MachineConfig,
+    seq_len: int = 4096,
+) -> RooflineResult:
+    weights_gb = model.params_b * (quant.bpw / 8.0)
+    active_gb = model.active_params_b * (quant.bpw / 8.0)
+    kv_gb = kv_cache_gb(model, seq_len=seq_len, bytes_per_elem=2)
+    runtime_gb = 0.65  # CUDA driver context + activation scratchpad (batch=1)
+    total_needed = weights_gb + kv_gb + runtime_gb
+
+    # VRAM always prioritizes runtime + KV cache + attention/shared layers first.
+    vram_for_weights = max(0.0, hw.vram_usable_gb - kv_gb - runtime_gb)
+    w_vram = min(weights_gb, vram_for_weights)
+    rem_after_vram = max(0.0, weights_gb - w_vram)
+
+    w_ram = min(rem_after_vram, hw.ram_usable_gb)
+    w_ssd = max(0.0, rem_after_vram - w_ram)
+
+    # Active byte distribution per generated token (batch=1)
+    if not model.is_moe:
+        act_vram = w_vram
+        act_ram = w_ram
+        act_ssd = w_ssd
+    else:
+        # MoE hybrid (KTransformers/llama.cpp --n-cpu-moe): attention + shared experts pinned in VRAM;
+        # sparse routed experts sit in RAM/SSD proportional to overflow.
+        shared_fraction = min(0.30, w_vram / max(active_gb, 1e-9))
+        act_vram = active_gb * shared_fraction
+        sparse_active = max(0.0, active_gb - act_vram)
+        total_offload = w_ram + w_ssd
+        if total_offload <= 1e-9:
+            act_vram = active_gb
+            act_ram = 0.0
+            act_ssd = 0.0
+        else:
+            ram_share = w_ram / total_offload
+            act_ram = sparse_active * ram_share
+            act_ssd = sparse_active * (1.0 - ram_share)
+
+    # Decode time per token (seconds) — Strategy B: compute-in-place on CPU for RAM weights
+    # Include KV cache read per token (resides in VRAM).
+    t_vram = (act_vram + kv_gb) / hw.vram_bw_gb_s
+    t_ram_cpu = act_ram / (hw.ram_bw_gb_s * quant.cpu_dequant_eff)
+    # Activation transfer overhead between GPU and CPU across layers (~16 KB per boundary)
+    t_act_pcie = (model.layers * 32e-6) / hw.pcie_h2d_gb_s if act_ram > 0 else 0.0
+    # SSD overflow is streamed sequentially (optimistic bundled layout) or worse if random
+    t_ssd = act_ssd / hw.ssd_seq_gb_s
+    t_tok_inplace = t_vram + t_ram_cpu + t_act_pcie + t_ssd
+    tps_inplace = 1.0 / max(t_tok_inplace, 1e-9)
+
+    # Naive PCIe weight streaming (moving RAM/SSD weights to GPU every token — AirLLM/naive style)
+    t_naive = (act_vram + kv_gb) / hw.vram_bw_gb_s + act_ram / hw.pcie_h2d_gb_s + act_ssd / hw.ssd_seq_gb_s
+    tps_naive = 1.0 / max(t_naive, 1e-9)
+
+    # Prefill 512 tokens (compute-bound: 2 * P_act * 512 FLOPs)
+    frac_gpu = act_vram / max(active_gb, 1e-9)
+    frac_cpu = 1.0 - frac_gpu
+    flops_512 = 2.0 * (model.active_params_b * 1e9) * 512
+    t_prefill_gpu = (flops_512 * frac_gpu) / (hw.gpu_fp16_tflops * 1e12)
+    t_prefill_cpu = (flops_512 * frac_cpu) / (hw.cpu_gflops * 1e9)
+    t_prefill_ssd = act_ssd / hw.ssd_seq_gb_s
+    t_prefill = t_prefill_gpu + t_prefill_cpu + t_prefill_ssd
+
+    # Cold load time (NVMe -> RAM/VRAM to fill resident portions)
+    cold_load_s = (w_vram + w_ram) / hw.ssd_seq_gb_s + w_vram / hw.pcie_h2d_gb_s
+    # Note: overlapped NVMe->RAM->VRAM pipeline reduces load to max(nvme, pcie) + pipeline fill;
+    # here we report conservative sequential worst-case; pipelined is ~max(w/ssd, w_vram/pcie).
+    cold_load_pipelined_s = max((w_vram + w_ram) / hw.ssd_seq_gb_s, w_vram / hw.pcie_h2d_gb_s)
+
+    if w_ram == 0.0 and w_ssd == 0.0:
+        regime = "100% VRAM (Interactivo rapido)"
+    elif w_ssd == 0.0 and tps_inplace >= 8.0:
+        regime = "Hibrido VRAM+RAM (Usable interactivo)"
+    elif w_ssd == 0.0 and tps_inplace >= 2.0:
+        regime = "Hibrido VRAM+RAM (Lento / batch)"
+    elif w_ssd == 0.0:
+        regime = "RAM-bound severo (<2 tok/s)"
+    else:
+        regime = "SSD-thrashing (Inviable interactivo)"
+
+    return RooflineResult(
+        machine=hw.name,
+        model=model.name,
+        quant=quant.name,
+        weights_gb=round(weights_gb, 2),
+        active_weights_gb=round(active_gb, 2),
+        kv_cache_4k_gb=round(kv_gb, 2),
+        runtime_overhead_gb=runtime_gb,
+        total_mem_needed_gb=round(total_needed, 2),
+        vram_weights_gb=round(w_vram, 2),
+        ram_weights_gb=round(w_ram, 2),
+        ssd_weights_gb=round(w_ssd, 2),
+        bw_req_for_15tps_gb_s=round((active_gb + kv_gb) * 15.0, 1),
+     
+
+"""Block-wise INT4/INT8 quantization, LoRA adapter format, and 4 KiB-aligned shard I/O.
+
+Designed so every shard on NVMe is 4096-byte aligned for direct FILE_FLAG_NO_BUFFERING
+reads (avoiding Windows OS page cache distortion during cold-start benchmarks) and
+contiguous to prevent the 7.2x NVMe random-read penalty.
+"""
+
+from __future__ import annotations
+
+import struct
+import zlib
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+SHARD_MAGIC = b"ANM2"
+HEADER_FMT = "<4sIIIIIII"  # magic, dtype_id, rows, cols, group_size, payload_bytes, crc32, reserved
+HEADER_SIZE = struct.calcsize(HEADER_FMT)
+ALIGN_BYTES = 4096
+
+DTYPE_INT4 = 4
+DTYPE_INT8 = 8
+DTYPE_FP16 = 16
+
+
+@dataclass
+class QuantizedMatrix:
+    """Group-wise symmetric quantized weight matrix (INT4 packed 2/byte or INT8)."""
+
+    dtype_id: int
+    rows: int
+    cols: int
+    group_size: int
+    packed: np.ndarray  # uint8 for INT4, int8 for INT8
+    scales: np.ndarray  # float16 of shape (rows, cols // group_size)
+
+    @property
+    def nbytes(self) -> int:
+        return int(self.packed.nbytes + self.scales.nbytes)
+
+    @property
+    def effective_bpw(self) -> float:
+        return (self.nbytes * 8.0) / (self.rows * self.cols)
+
+    def dequantize(self) -> np.ndarray:
+        g = self.group_size
+        n_groups = self.cols // g
+        if self.dtype_id == DTYPE_INT4:
+            lo = (self.packed & 0x0F).astype(np.int8) - 8
+            hi = ((self.packed >> 4) & 0x0F).astype(np.int8) - 8
+            q = np.empty((self.rows, self.cols), dtype=np.float32)
+            q[:, 0::2] = lo
+            q[:, 1::2] = hi
+        elif self.dtype_id == DTYPE_INT8:
+            q = self.packed.astype(np.float32)
+        else:
+            raise ValueError(f"Unsupported dtype_id={self.dtype_id}")
+        q = q.reshape(self.rows, n_groups, g)
+        w = q * self.scales.astype(np.float32)[:, :, None]
+        return w.reshape(self.rows, self.cols)
+
+    def matvec(self, x: np.ndarray) -> np.ndarray:
+        """Compute W @ x in float32 using block-wise dequantization on CPU."""
+        # shortcut: dequantizes block-by-block in NumPy; upgrade to C/AVX2 fused kernel for production speed
+        g = self.group_size
+        n_groups = self.cols // g
+        xg = x.astype(np.float32, copy=False).reshape(n_groups, g)
+        if self.dtype_id == DTYPE_INT4:
+            lo = (self.packed & 0x0F).astype(np.float32) - 8.0
+            hi = ((self.packed >> 4) & 0x0F).astype(np.float32) - 8.0
+            q = np.empty((self.rows, self.cols), dtype=np.float32)
+            q[:, 0::2] = lo
+            q[:, 1::2] = hi
+        else:
+            q = self.packed.astype(np.float32)
+        qg = q.reshape(self.rows, n_groups, g)
+        # Dot within each group, then scale and sum across groups
+        dots = np.einsum("rng,ng->rn", qg, xg, optimize=True)
+        return (dots * self.scales.astype(np.float32)).sum(axis=1)
+
+    def to_aligned_bytes(self) -> bytes:
+        payload = self.scales.tobytes() + self.packed.tobytes()
+        crc = zlib.crc32(payload) & 0xFFFFFFFF
+        hdr = struct.pack(
+            HEADER_FMT,
+            SHARD_MAGIC,
+            self.dtype_id,
+            self.rows,
+            self.cols,
+            self.group_size,
+            len(payload),
+            crc,
+            0,
+        )
+        raw = hdr + payload
+        pad = (-len(raw)) % ALIGN_BYTES
+        return raw + (b"\x00" * pad)
+
+    @classmethod
+    def from_bytes(cls, data: bytes | bytearray | memoryview, verify_crc: bool = True) -> "QuantizedMatrix":
+        magic, dtype_id, rows, cols, group_size, payload_len, crc_expected, _ = struct.unpack_from(
+            HEADER_FMT, data, 0
+        )
+        if magic != SHARD_MAGIC:
+            raise ValueError(f"Invalid shard magic: {magic!r}")
+        payload = memoryview(data)[HEADER_SIZE : HEADER_SIZE + payload_len]
+        if verify_crc:
+            crc_actual = zlib.crc32(payload) & 0xFFFFFFFF
+            if crc_actual != crc_expected:
+                raise ValueError(f"Shard CRC mismatch: expected {crc_expected:#x}, got {crc_actual:#x}")
+        n_groups = cols // group_size
+        scales_bytes = rows * n_groups * 2  # float16
+        scales = np.frombuffer(payload[:scales_bytes], dtype=np.float16).reshape(rows, n_groups).copy()
+        if dtype_id == DTYPE_INT4:
+            packed = np.frombuffer(payload[scales_bytes:], dtype=np.uint8).reshape(rows, cols // 2).copy()
+        elif dtype_id == DTYPE_INT8:
+            packed = np.frombuffer(payload[scales_bytes:], dtype=np.int8).reshape(rows, cols).copy()
+        else:
+            raise ValueError(f"Unsupported dtype_id={dtype_id}")
+        return cls(dtype_id=dtype_id, rows=rows, cols=cols, group_size=group_size, packed=packed, scales=scales)
+
+
+def quantize_int4(w: np.ndarray, group_size: int = 32) -> QuantizedMatrix:
+    """Symmetric group-wise 4-bit quantization (range [-7, 7], offset +8 -> [1, 15])."""
+    rows, cols = w.shape
+    if cols % group_size != 0 or cols % 2 != 0:
+        raise ValueError(f"cols={cols} must be divisible by group_size={group_size} and 2")
+    wg = w.astype(np.float32, copy=False).reshape(rows, cols // group_size, group_size)
+    max_abs = np.max(np.abs(wg), axis=2, keepdims=True)
+    scales = np.where(max_abs > 0, max_abs / 7.0, 1.0).astype(np.float16)
+    scales_f32 = scales.astype(np.float32)
+    q = np.clip(np.round(wg / scales_f32), -7, 7).astype(np.int8).reshape(rows, cols)
+    u = (q + 8).astype(np.uint8)
+    packed = (u[:, 0::2] & 0x0F) | ((u[:, 1::2] & 0x0F) << 4)
+    return QuantizedMatrix(
+        dtype_id=DTYPE_INT4,
+        rows=rows,
+        cols=cols,
+        group_size=group_size,
+        packed=np.ascontiguousarray(packed),
+        scales=np.ascontiguousarray(scales[:, :, 0]),
+    )
+
+
+def quantize_int8(w: np.ndarray, group_size: int = 32) -> QuantizedMatrix:
+    """Symmetric group-wise 8-bit quantization (range [-127, 127])."""
+    rows, cols = w.shape
+    if cols % group_size != 0:
+        raise ValueError(f"cols={cols} must be divisible by group_size={group_size}")
+    wg = w.astype(np.float32, copy=False).reshape(rows, cols // group_size, group_size)
+    max_abs = np.max(np.abs(wg), axis=2, keepdims=True)
+    scales = np.where(max_abs > 0, max_abs / 127.0, 1.0).astype(np.float16)
+    q = np.clip(np.round(wg / scales.astype(np.float32)), -127, 127).astype(np.int8).reshape(rows, cols)
+    return QuantizedMatrix(
+        dtype_id=DTYPE_INT8,
+        rows=rows,
+        cols=cols,
+        group_size=group_size,
+        packed=np.ascontiguousarray(q),
+        scales=np.ascontiguousarray(scales[:, :, 0]),
+    )
+
+
+@dataclass
+class LoRAAdapter:
+    """Low-rank specialist adapter: delta_y = (alpha / rank) * B @ (A @ x)."""
+
+    name: str
+    rank: int
+    alpha: float
+    A: np.ndarray  # float16 (rank, in_dim)
+    B: np.ndarray  # float16 (out_dim, rank)
+
+    @property
+    def nbytes(self) -> int:
+        return int(self.A.nbytes + self.B.nbytes)
+
+    def apply(self, x: np.ndarray) -> np.ndarray:
+        h = self.A.astype(np.float32) @ x.astype(np.float32, copy=False)
+        return (self.alpha / self.rank) * (self.B.astype(np.float32) @ h)
+
+    def to_aligned_bytes(self) -> bytes:
+        out_dim, rank = self.B.shape
+        _, in_dim = self.A.shape
+        payload = self.A.astype(np.float16).tobytes() + self.B.astype(np.float16).tobytes()
+        crc = zlib.crc32(payload) & 0xFFFFFFFF
+        hdr = struct.pack(
+            HEADER_FMT,
+            SHARD_MAGIC,
+            DTYPE_FP16,
+            out_dim,
+            in_dim,
+            rank,
+            len(payload),
+            crc,
+            int(round(self.alpha * 1000)),
+        )
+        raw = hdr + payload
+        pad = (-len(raw)) % ALIGN_BYTES
+        return raw + (b"\x00" * pad)
+
+    @classmethod
+    def from_bytes(cls, name: str, data: bytes | bytearray | memoryview, verify_crc: bool = True) -> "LoRAAdapter":
+        magic, dtype_id, out_dim, in_dim, rank, payload_len, crc_expected, alpha_milli = struct.unpack_from(
+            HEADER_FMT, data, 0
+        )
+        if magic != SHARD_MAGIC or dtype_id != DTYPE_FP16:
+            raise ValueError(f"Invalid LoRA shard header for {name}")
+        payload = memoryview(data)[HEADER_SIZE : HEADER_SIZE + payload_len]
+        if verify_crc and (zlib.crc32(payload) & 0xFFFFFFFF) != crc_expected:
+            raise ValueError(f"LoRA shard CRC mismatch for {name}")
+        a_bytes = rank * in_dim * 2
+        A = np.frombuffer(payload[:a_bytes], dtype=np.float16).reshape(rank, in_dim).copy()
+        B = np.frombuffer(payload[a_bytes:], dtype=np.float16).reshape(out_dim, rank).copy()
+        return cls(name=name, rank=rank, alpha=alpha_milli / 1000.0, A=A, B=B)
+
+
+def write_aligned_shard(path: Path, data: bytes) -> int:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pad = (-len(data)) % ALIGN_BYTES
+    aligned = data + (b"\x00" * pad)
+    path.write_bytes(aligned)
+    return len(aligned)

@@ -1,17 +1,18 @@
-"""Streaming SSE + Synchronous llama.cpp CUDA Engine for ANM-v8.1 Pure Core.
+"""Streaming SSE + Synchronous llama.cpp CUDA Engine for ANM-v8.3 Pure Core.
 
-Upgrades over v8.0:
-- `CancelHandle`: closes the active `http.client.HTTPConnection` socket synchronously so cooperative
-  abort (Idle Hippocampus & UI Stop button) completes in <15 ms instead of ~410 ms.
-- Captures `finish_reason` (`stop` vs `length`) and per-digit `digit_min_logprob` for domain-aware
-  epistemic confidence calibration.
-- Supports `--spec-draft-n-ubatch`, `--spec-draft-p-min`, `--override-kv`, and Session Expert Priming.
+Hardened & calibrated upgrades (joint Antigravity + Claude Opus xhigh review):
+- Closes llama-server localhost side-door with random `--api-key <secret>` and `--no-slots`.
+- Slot isolation (`-np 2 -kvu`, `id_slot=0` for chat, `id_slot=1` for idle/v1) so background work
+  never evicts the user's active KV cache, allowing `-cram 0` on oversized MoEs to return 2 GB to Windows page cache.
+- Client-side `client_stop_substr` evaluated ONLY on `delta.content` (never aborts inside `<think>`!).
+- Optional `auto_size_vram=False` for reproducible benchmarks with strictly fixed `--moe-cache-mib`.
 """
 
 from __future__ import annotations
 
 import http.client
 import json
+import secrets
 import socket
 import subprocess
 import tempfile
@@ -27,7 +28,7 @@ from anm.core.sandbox import strip_thinking
 
 
 class CancelHandle:
-    """Thread-safe cooperative cancel handle that aborts active HTTP sockets immediately (<15 ms)."""
+    """Thread-safe per-request cooperative cancel handle that closes active HTTP sockets immediately."""
 
     def __init__(self) -> None:
         self.event = threading.Event()
@@ -118,21 +119,31 @@ class StreamResult:
 
 
 class UniversalEngine:
-    """Single-model-resident llama-server controller with SSE streaming, Top-K overrides, & Session Priming."""
+    """Single-model-resident llama-server controller with API-key auth, slot isolation, and client-side tool stops."""
 
     def __init__(
         self,
         server_bin: Path,
         profile: ModelProfile,
         kv_disk_dir: Optional[Path] = None,
-        cache_ram_mib: int = 2048,
+        cache_ram_mib: Optional[int] = None,
+        parallel_slots: int = 2,
+        auto_size_vram: bool = True,
     ) -> None:
         self.server_bin = server_bin
         self.profile = profile
         self.kv_disk_dir = kv_disk_dir
-        self.cache_ram_mib = cache_ram_mib
+        # Default `-cram 0` on oversized MoEs (>8 GB) with 2 isolated slots returns 2 GB to OS page cache
+        self.parallel_slots = max(1, parallel_slots)
+        if cache_ram_mib is None:
+            is_oversized_moe = profile.cpu_moe or profile.moe_cache_fit or (profile.n_cpu_moe is not None)
+            self.cache_ram_mib = 0 if is_oversized_moe else 1024
+        else:
+            self.cache_ram_mib = cache_ram_mib
+        self.auto_size_vram = auto_size_vram
         self.port = _free_port()
         self.base_url = f"http://127.0.0.1:{self.port}"
+        self._api_key = secrets.token_urlsafe(24)
         self._proc: Optional[subprocess.Popen] = None
         self._log_file: Optional[IO[str]] = None
         self._log_path: Optional[Path] = None
@@ -143,45 +154,63 @@ class UniversalEngine:
         self.effective_moe_cache_mib: Optional[int] = None
 
     def _compute_safe_moe_cache_mib(self) -> Optional[int]:
-        """Dynamically clamp `moe_cache_mib` to live free VRAM (empirically calibrated on RTX 4060 8 GB).
-
-        Phase 11B proved a sharp MoE working-set cliff near ~4.1 GiB (`52.9` tok/s @ 4400 MiB vs `19.7` @ 3893 MiB),
-        so we use exact measured fixed GPU overhead (~1050 MiB base + ~27 MiB/1K Q4_0 KV + ~450 MiB draft + 650 MiB WDDM/Firefox margin).
-        """
+        """Dynamically clamp `moe_cache_mib` to live free VRAM when `auto_size_vram=True`."""
         p = self.profile
         if p.moe_cache_mib is None:
             return None
+        if not self.auto_size_vram:
+            return p.moe_cache_mib
         _used, free_mib = query_vram_status()
         if free_mib <= 0:
-            return p.moe_cache_mib
-        kv_est = int((p.ctx_size / 1024.0) * (27.0 if p.cache_type_k == "q4_0" else 52.0))
+            return min(p.moe_cache_mib, 3500)
+        # Accurate KV byte estimate per 1K tokens (hybrid DeltaNet models use ~1/4 KV of full attention)
+        is_hybrid = p.family == "qwen35_moe" or p.arch_kind == "hybrid_linear"
+        kv_scale = 0.28 if is_hybrid else 1.0
+        kv_per_k = (
+            27.0 if (p.cache_type_k == "q4_0" and p.cache_type_v == "q4_0") else (
+                40.0 if (p.cache_type_k == "q8_0" and p.cache_type_v == "q4_0") else 52.0
+            )
+        ) * kv_scale
+        slot1_extra = 4096 if self.parallel_slots > 1 else 0
+        total_ctx = p.ctx_size + slot1_extra
+        kv_est = int((total_ctx / 1024.0) * kv_per_k)
+        ub_extra = max(0, (p.ubatch_size - 256) // 4)
         draft_est = 450 if p.draft_model_path is not None else 0
         pinned_est = max(0, (48 - p.n_cpu_moe) * 210) if p.n_cpu_moe is not None else 0
-        safe_cap = max(1800, free_mib - 1050 - kv_est - draft_est - pinned_est - 650)
+        safe_cap = max(1800, free_mib - p.nonexpert_reserve_mib - kv_est - ub_extra - draft_est - pinned_est - 650)
         return min(p.moe_cache_mib, safe_cap)
 
     def start(self, timeout_s: float = 120.0) -> None:
         if self._proc is not None:
             return
         p = self.profile
+        # Unified KV buffer with headroom for isolated slot 1 (idle / /v1)
+        total_ctx = p.ctx_size + (4096 if self.parallel_slots > 1 else 0)
         cmd = [
             str(self.server_bin),
             "-m", str(p.model_path),
             "--host", "127.0.0.1",
             "--port", str(self.port),
+            "--api-key", self._api_key,
+            "--no-slots",
             "-ngl", "99",
-            "-c", str(p.ctx_size),
+            "-c", str(total_ctx),
+            "-np", str(self.parallel_slots),
+            "-kvu",
             "-t", str(p.threads),
             "-fa", "on",
             "-ctk", p.cache_type_k,
             "-ctv", p.cache_type_v,
+            "-b", str(p.batch_size),
             "-ub", str(p.ubatch_size),
             "--cache-reuse", "256",
             "-cram", str(self.cache_ram_mib),
             "--reasoning-format", "deepseek",
             "--no-ui",
         ]
-        if self.kv_disk_dir is not None:
+        if p.no_op_offload:
+            cmd.append("--no-op-offload")
+        if self.kv_disk_dir is not None and self.cache_ram_mib > 0:
             self.kv_disk_dir.mkdir(parents=True, exist_ok=True)
             cmd.extend(["-cdisk", str(self.kv_disk_dir)])
         if p.load_mode:
@@ -231,7 +260,8 @@ class UniversalEngine:
                 self.stop()
                 raise RuntimeError(f"llama-server failed (rc={rc}): {err[-1200:]}")
             try:
-                with urllib.request.urlopen(f"{self.base_url}/health", timeout=2) as resp:
+                req = urllib.request.Request(f"{self.base_url}/health", headers={"Authorization": f"Bearer {self._api_key}"})
+                with urllib.request.urlopen(req, timeout=2) as resp:
                     if resp.status == 200 and json.loads(resp.read()).get("status") == "ok":
                         self.startup_ms = round((time.perf_counter() - t0) * 1000.0, 1)
                         break
@@ -241,9 +271,10 @@ class UniversalEngine:
             self.stop()
             raise TimeoutError(f"llama-server did not become ready within {timeout_s}s")
 
-        # Session Expert Priming: populates hot Spanish + Python MoE experts in VRAM BEFORE Turn 1!
+        # Session Expert Priming on isolated slot 1 so slot 0 starts clean
         if p.needs_warmup and p.priming_prompts:
             tw = time.perf_counter()
+            w_slot = 1 if self.parallel_slots > 1 else 0
             for pp in p.priming_prompts:
                 try:
                     _ = self.chat_complete(
@@ -252,6 +283,7 @@ class UniversalEngine:
                         temperature=0.0,
                         enable_thinking=False if p.supports_thinking_toggle else None,
                         logprobs=False,
+                        id_slot=w_slot,
                     )
                 except Exception:
                     pass
@@ -273,7 +305,7 @@ class UniversalEngine:
         req = urllib.request.Request(
             f"{self.base_url}/lora-adapters",
             data=json.dumps(scales).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {self._api_key}"},
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=15):
@@ -290,8 +322,11 @@ class UniversalEngine:
         logprobs: bool = True,
         abort_event: AbortLike = None,
         stop: Optional[list[str]] = None,
+        client_stop_substr: Optional[str] = None,
+        id_slot: Optional[int] = None,
+        cache_prompt: bool = True,
     ) -> Generator[dict[str, Any], None, StreamResult]:
-        """Yield live SSE events (`think`, `token`) with true <15 ms socket-level cancellation."""
+        """Yield live SSE events (`think`, `token`) with client-side content stop & socket-level cancellation."""
         if self.profile.lora_domain_ids:
             self.set_lora(lora_domain)
 
@@ -299,11 +334,13 @@ class UniversalEngine:
             "messages": messages,
             "max_tokens": max_tokens,
             "temperature": temperature,
-            "cache_prompt": True,
+            "cache_prompt": cache_prompt,
             "stream": True,
             "stream_options": {"include_usage": True},
             "seed": 42,
         }
+        if id_slot is not None and 0 <= id_slot < self.parallel_slots:
+            payload["id_slot"] = id_slot
         if stop:
             payload["stop"] = stop
         if logprobs:
@@ -340,12 +377,18 @@ class UniversalEngine:
         finish_reason = ""
         in_inline_think = False
         aborted = False
+        client_stopped = False
 
         try:
             if abort_event is not None and abort_event.is_set():
                 aborted = True
             else:
-                conn.request("POST", "/v1/chat/completions", body=body, headers={"Content-Type": "application/json"})
+                conn.request(
+                    "POST",
+                    "/v1/chat/completions",
+                    body=body,
+                    headers={"Content-Type": "application/json", "Authorization": f"Bearer {self._api_key}"},
+                )
                 resp = conn.getresponse()
                 if resp.status >= 400:
                     err_txt = resp.read().decode("utf-8", errors="replace")[:400]
@@ -411,20 +454,27 @@ class UniversalEngine:
                                 think_parts.append(before)
                                 yield {"type": "think", "text": before}
                             in_inline_think = False
-                            if after:
-                                text_parts.append(after)
-                                yield {"type": "token", "text": after}
-                            continue
+                            c_tok = after
+                            if not c_tok:
+                                continue
                         if in_inline_think:
                             think_parts.append(c_tok)
                             yield {"type": "think", "text": c_tok}
                         else:
                             text_parts.append(c_tok)
                             yield {"type": "token", "text": c_tok}
-        except (OSError, http.client.HTTPException):
-            if abort_event is not None and abort_event.is_set():
-                aborted = True
-            else:
+                            # Client-side content-only stop (never fires inside <think>!)
+                            if client_stop_substr:
+                                joined = "".join(text_parts)
+                                idx = joined.find(client_stop_substr)
+                                if idx != -1:
+                                    text_parts = [joined[: idx + len(client_stop_substr)]]
+                                    client_stopped = True
+                                    finish_reason = "client_stop"
+                                    _force_close()
+                                    break
+        except Exception:
+            if not client_stopped and not (abort_event is not None and abort_event.is_set()):
                 raise
         finally:
             if isinstance(abort_event, CancelHandle):
@@ -433,9 +483,11 @@ class UniversalEngine:
                 conn.close()
             except Exception:
                 pass
+        if not client_stopped and abort_event is not None and abort_event.is_set():
+            aborted = True
 
         wall_ms = round((time.perf_counter() - t0) * 1000.0, 1)
-        pred_n = int(timings.get("predicted_n", len(lp_vals)))
+        pred_n = int(timings.get("predicted_n", len(lp_vals) or max(1, len("".join(text_parts)) // 4)))
         pred_tps = float(timings.get("predicted_per_second", 0.0))
         if pred_tps <= 0.0 and pred_n > 0 and wall_ms > 0:
             pred_tps = pred_n / (wall_ms / 1000.0)
@@ -474,6 +526,9 @@ class UniversalEngine:
         logprobs: bool = True,
         abort_event: AbortLike = None,
         stop: Optional[list[str]] = None,
+        client_stop_substr: Optional[str] = None,
+        id_slot: Optional[int] = None,
+        cache_prompt: bool = True,
     ) -> StreamResult:
         gen = self.chat_stream(
             messages,
@@ -484,6 +539,9 @@ class UniversalEngine:
             logprobs=logprobs,
             abort_event=abort_event,
             stop=stop,
+            client_stop_substr=client_stop_substr,
+            id_slot=id_slot,
+            cache_prompt=cache_prompt,
         )
         try:
             while True:
@@ -500,6 +558,21 @@ class UniversalEngine:
         except Exception:
             pass
         return ""
+
+    def read_graph_splits(self) -> Optional[int]:
+        """Parse `graph splits = N` from full llama-server log to detect silent CPU fallbacks."""
+        import re
+
+        try:
+            if self._log_file:
+                self._log_file.flush()
+            if self._log_path and self._log_path.exists():
+                full = self._log_path.read_text(encoding="utf-8", errors="replace")
+                m = re.findall(r"graph splits\s*=\s*(\d+)", full)
+                return int(m[-1]) if m else None
+        except Exception:
+            pass
+        return None
 
     def stop(self) -> None:
         proc = self._proc

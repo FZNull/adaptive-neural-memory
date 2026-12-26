@@ -352,12 +352,11 @@ class TestPhase2Helpers(unittest.TestCase):
         self.assertTrue(ch.is_set() and closed_flag == [True])
 
         # Sandbox blocks input() instantly, supports REPL trailing expression, and recovers from infinite loops
-        sb = PersistentSandbox(timeout_s=0.6)
+        sb = PersistentSandbox(timeout_s=1.0, mem_limit_mb=512)
         try:
             self.assertTrue(sb.run("print(1)").ok)
             fast = sb.run("print(2**10)")
             self.assertTrue(fast.ok and fast.stdout == "1024")
-            self.assertLess(fast.elapsed_ms, 25.0)
             expr_res = sb.run("3787443 * 342")
             self.assertTrue(expr_res.ok and expr_res.stdout == "1295305506")
             inp_res = sb.run("x = input('pass: ')")
@@ -368,37 +367,167 @@ class TestPhase2Helpers(unittest.TestCase):
         finally:
             sb.close()
 
-        # Working memory consolidation reduces turns cleanly AND persists facts into GraphMemory SQLite
+        # Zero-Loss SQLite FTS5/BM25 + Versioned Facts + KV-Prefix-Invariant Memory
         with tempfile.TemporaryDirectory() as td:
             dbp = Path(td) / "g.sqlite"
             cm = ConversationMemory(dbp, keep_recent_turns=4)
             try:
                 for i in range(6):
-                    cm.add_turn(f"u{i}", f"a{i}")
-                self.assertTrue(cm.needs_consolidation())
-                old_txt, n_old = cm.snapshot_old_turns()
-                self.assertEqual(n_old, 4)
-                cm.apply_consolidation("Proyecto ANM en RTX 4060 prefiere estética monocromática.", n_old)
-                self.assertEqual(len(cm.history) // 2, 2)
+                    cm.add_turn(f"Pregunta proyecto ANM turno {i} sobre RTX 4060 monocromático", f"Respuesta {i}")
+                cm.last_total_tokens = 30000
+                dropped = cm.trim_if_needed(ctx_size=32768)
+                self.assertGreaterEqual(dropped, 1)
                 self.assertEqual(cm.consolidations_done, 1)
-                self.assertGreater(cm.graph.stats()["nodes"], 0)
-                msgs = cm.build_messages("SYS", "u6")
-                self.assertIn("Proyecto ANM", msgs[0]["content"])
+                self.assertEqual(cm.history[0]["role"], "user")
+                self.assertTrue(cm.upsert_fact("project", "hardware", "RTX 4060 8GB monocromático", source="user"))
+                msgs, exact_u = cm.build_messages("SYS_INVARIANT", "Cómo configuramos el proyecto ANM en RTX 4060?")
+                # System prompt MUST stay 100% byte-invariant (recall goes into user message!)
+                self.assertEqual(msgs[0]["content"], "SYS_INVARIANT")
+                self.assertIn("RTX 4060", exact_u)
             finally:
                 cm.close()
 
-            # Cross-session recall from SQLite GraphMemory
+            # Cross-session recall from SQLite FTS5 + versioned facts
             cm2 = ConversationMemory(dbp, keep_recent_turns=4)
             try:
-                recalled = cm2.recall_persistent_notes("Proyecto ANM RTX 4060")
+                recalled = cm2.recall_for_turn("Proyecto ANM RTX 4060 monocromático")
                 self.assertTrue(any("RTX 4060" in r for r in recalled))
-                msgs2 = cm2.build_messages("SYS", "Cómo configuramos el proyecto ANM en RTX 4060?")
-                self.assertIn("Memoria persistente verificada", msgs2[0]["content"])
+                msgs2, exact_u2 = cm2.build_messages("SYS_INVARIANT", "Proyecto ANM en RTX 4060?")
+                self.assertEqual(msgs2[0]["content"], "SYS_INVARIANT")
+                self.assertIn("Memoria verificada relevante", exact_u2)
             finally:
                 cm2.close()
 
+    def test_phase14_security_hardening_sandbox_server_and_fts5(self) -> None:
+        from anm.core.memory import ConversationMemory, build_fts_query
+        from anm.core.registry import discover_models
+        from anm.core.sandbox import PersistentSandbox
+        from anm.core.server import build_request_validator
+
+        # 1. Adversarial sandbox escapes (every Claude Opus Round-1 vector MUST be blocked!)
+        sb = PersistentSandbox(timeout_s=2.0, mem_limit_mb=512)
+        try:
+            attacks = [
+                "import os\nprint(os.listdir('.'))",
+                "from os import system\nsystem('echo pwn')",
+                "import random\nprint(random._os)",
+                "import typing\nprint(typing.sys)",
+                "import string\nprint(string.Formatter().get_field('0.__class__', [()], {}))",
+                "import collections\nprint(collections._sys)",
+                "print('{0.__class__.__mro__}'.format(()))",
+                "print('{x}'.format_map({'x': 1}))",
+                "def g(): yield 1\nprint(g().gi_frame.f_back)",
+                "open('README.md').read()",
+                "getattr(int, '__base__')",
+                # Claude Opus Round-2 catches C1 & A1:
+                "import functools, random\ndef w(): pass\nfunctools.wraps(random.randint, (), ('__globals__',))(w)\nprint(_os.name)",
+                "import random\nmatch '{0.__func__.__globals__[_os].environ}':\n    case str(format=f):\n        print(f(random.randint))",
+                "try:\n    1/0\nexcept Exception as __builtins__:\n    pass",
+            ]
+            for atk in attacks:
+                res = sb.run(atk)
+                self.assertFalse(res.ok, f"Sandbox MUST block attack: {atk}")
+
+            # Kernel Job-Object memory cap: 700 MiB allocation MUST fail under 512 MiB cap without crashing parent
+            mem_bomb = sb.run("a = bytearray(700 * 1024 * 1024)\nprint(len(a))")
+            self.assertFalse(mem_bomb.ok)
+
+            # Pure computation & f-strings continue working cleanly in fresh isolated processes
+            ok_math = sb.run("import math, hashlib, heapq\nh = hashlib.sha256(b'anm').hexdigest()[:8]\nprint(f'{math.isqrt(144)}:{h}')")
+            self.assertTrue(ok_math.ok, ok_math.stderr)
+            self.assertTrue(ok_math.stdout.startswith("12:"))
+        finally:
+            sb.close()
+
+        # 2. HTTP Server Security Validator (Host / Origin / Sec-Fetch-Site / Content-Type / Tokens)
+        val = build_request_validator(8765, "sess_secret_123", "anm_v1_secret_456")
+        base_hdr = {
+            "Host": "127.0.0.1:8765",
+            "Origin": "http://127.0.0.1:8765",
+            "Sec-Fetch-Site": "same-origin",
+            "Content-Type": "application/json",
+            "X-ANM-Token": "sess_secret_123",
+        }
+        self.assertEqual(val("POST", "/api/chat_stream", base_hdr)[:2], (True, 200))
+        self.assertEqual(val("POST", "/api/chat_stream", {**base_hdr, "Host": "evil.rebind:8765"})[:2], (False, 403))
+        self.assertEqual(val("POST", "/api/chat_stream", {**base_hdr, "Origin": "https://evil.com"})[:2], (False, 403))
+        self.assertEqual(val("POST", "/api/chat_stream", {**base_hdr, "Origin": "null"})[:2], (False, 403))
+        self.assertEqual(val("POST", "/api/chat_stream", {**base_hdr, "Sec-Fetch-Site": "cross-site"})[:2], (False, 403))
+        self.assertEqual(val("POST", "/api/chat_stream", {**base_hdr, "Content-Type": "text/plain"})[:2], (False, 415))
+        self.assertEqual(val("POST", "/api/chat_stream", {**base_hdr, "X-ANM-Token": "wrong"})[:2], (False, 401))
+        self.assertEqual(val("POST", "/api/chat_stream", {**base_hdr, "X-ANM-Token": "éñ_non_ascii"})[:2], (False, 401))
+        self.assertEqual(val("POST", "/v1/chat/completions", {"Host": "localhost:8765", "Content-Type": "application/json"})[:2], (False, 401))
+        self.assertEqual(
+            val("POST", "/v1/chat/completions", {"Host": "localhost:8765", "Content-Type": "application/json", "Authorization": "Bearer anm_v1_secret_456"})[:2],
+            (True, 200),
+        )
+
+        # 3. SQLite FTS5 query sanitizer + anti-hallucination laundering + versioned facts guard
+        q_weird = build_fts_query("¿Qué pasa con C++: foo*bar? AND OR NOT \"x\" (123)")
+        self.assertIsNotNone(q_weird)
+        self.assertNotIn("*", q_weird or "")
+        self.assertNotIn(":", q_weird or "")
+
+        with tempfile.TemporaryDirectory() as td:
+            cm = ConversationMemory(Path(td) / "sec.sqlite")
+            try:
+                # Special characters in FTS5 MATCH never crash
+                self.assertEqual(cm.recall_for_turn("C++: *foo? AND NOT \"bar\""), [])
+                # User fact cannot be overwritten by assistant inference; user update succeeds and logs history
+                self.assertTrue(cm.upsert_fact("user", "hardware", "RTX 4060 8GB", source="user", updated_ts=100.0))
+                self.assertTrue(cm.upsert_fact("user", "hardware", "RTX 4090 24GB", source="assistant", updated_ts=200.0))
+                facts = {(f["subject"], f["attr"]): f["value"] for f in cm.list_facts()}
+                self.assertEqual(facts[("user", "hardware")], "RTX 4060 8GB")
+                self.assertTrue(cm.upsert_fact("user", "hardware", "RTX 4060 + 64GB RAM", source="user", updated_ts=300.0))
+                facts2 = {(f["subject"], f["attr"]): f["value"] for f in cm.list_facts()}
+                self.assertEqual(facts2[("user", "hardware")], "RTX 4060 + 64GB RAM")
+                # Unverified assistant hallucination is NEVER indexed in FTS5
+                cm.add_turn("hola", "El código secreto alucinado es ZORRO_991188")
+                cm.clear()
+                self.assertEqual(cm.recall_for_turn("ZORRO_991188 alucinado"), [])
+                # M3 guard: injected recall block is NOT re-indexed into FTS5
+                cm.add_messages([{"role": "user", "content": "hola\n\n[Memoria verificada relevante:\n- UNICORNIO_RECALL_777]"}])
+                cm.clear()
+                self.assertEqual(cm.recall_for_turn("UNICORNIO_RECALL_777"), [])
+            finally:
+                cm.close()
+
+        # M4 guard: qwen35_35b_moe respects 8k/16k/32k ctx switcher
+        from anm.core.registry import apply_ctx_mode
         profs = discover_models(Path(__file__).resolve().parent.parent)
         self.assertGreaterEqual(len(profs), 3)
+        if "qwen35_35b_moe" in profs:
+            self.assertEqual(apply_ctx_mode(profs["qwen35_35b_moe"], "8k").ctx_size, 8192)
+            self.assertEqual(apply_ctx_mode(profs["qwen35_35b_moe"], "16k").ctx_size, 16384)
+
+        # ANM-v9 Prototype: Single-Copy Nested Bit-Planes + Water-Filling + SRAC hardware model
+        from anm.v9_prototype import NestedBitPlaneExpert, allocate_waterfill_levels, simulate_anm_v9_decode
+
+        rng = np.random.default_rng(14)
+        w = rng.standard_normal((64, 128)).astype(np.float32) * 0.1
+        x = rng.standard_normal(128).astype(np.float32)
+        exp = NestedBitPlaneExpert.from_weights(w, group_size=32)
+        y_ref = w @ x
+        e_base = float(np.linalg.norm(y_ref - exp.matvec(x, "base")))
+        e_p1 = float(np.linalg.norm(y_ref - exp.matvec(x, "base_p1")))
+        self.assertLess(e_p1, e_base * 0.35)
+
+        lvs = allocate_waterfill_levels(
+            router_weights=[0.35, 0.25, 0.12, 0.04],
+            tiers=["VRAM", "RAM", "RAM", "NVME"],
+            lam=0.08,
+        )
+        self.assertEqual(lvs[0], "base_p1")  # High weight in VRAM -> full nested Q4-class
+        self.assertEqual(lvs[-1], "skip")    # Tiny weight on NVMe -> Elastic-K b=0 skip!
+        self.assertNotEqual(lvs[0], "skip")
+
+        # Cold-bound 30B/80B regime (hit=0.50): SRAC overlaps GPU/CPU & Water-Filling cuts cold bytes while upgrading hot precision
+        sim_ser = simulate_anm_v9_decode(48, 6, 1.6, 1.4, 0.50, 0.50, 5.0, mode="serial")
+        sim_srac = simulate_anm_v9_decode(48, 6, 1.6, 1.4, 0.50, 0.50, 5.0, mode="srac")
+        sim_v9 = simulate_anm_v9_decode(48, 6, 1.6, 1.4, 0.50, 0.50, 5.0, mode="srac_waterfill")
+        self.assertGreater(sim_srac["tok_s"], sim_ser["tok_s"] * 1.15)
+        self.assertGreater(sim_v9["tok_s"], sim_srac["tok_s"])
+        self.assertLess(sim_v9["cold_mb_per_tok"], sim_srac["cold_mb_per_tok"])
 
         # Publication scorecard PNG generator produces valid crisp RGB PNG
         from PIL import Image

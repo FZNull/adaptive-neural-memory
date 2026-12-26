@@ -1,0 +1,948 @@
+{
+  "ts": 1798323744.9546697,
+  "doc_chars": 58099,
+  "runs": [
+    {
+      "name": "Qwen3_30B_Top6_ub256",
+      "model_id": "qwen3_30b_moe",
+      "ctx_size": 32768,
+      "batch_size": 2048,
+      "ubatch_size": 256,
+      "moe_cache_mib": 4400,
+      "moe_cache_fit": false,
+      "no_op_offload": false,
+      "draft_n_ubatch": null,
+      "override_kv": [
+        "qwen3moe.expert_used_count=int:6"
+      ],
+      "startup_ms": 9285.6,
+      "warmup_ms": 13120.2,
+      "effective_moe_cache_mib": 4400,
+      "vram_mib": 6891,
+      "free_vram_mib": 1066,
+      "graph_splits": null,
+      "short_before_25k": {
+        "decode_tps": 43.86,
+        "ttft_ms": 2008.7,
+        "tokens": 128
+      },
+      "deep_25k": {
+        "prompt_tokens": 24126,
+        "cached_tokens": 3,
+        "cache_zero_verified": false,
+        "prefill_ms": 82754.9,
+        "prefill_tok_s": 291.5,
+        "decode_tps_at_25k": 24.73,
+        "predicted_tokens": 140,
+        "wall_ms": 88375.3,
+        "needle_found": true,
+        "draft_n": 0,
+        "draft_accepted": 0,
+        "answer_preview": "### **1) Clave maestra del experimento (registro verificado):**  \nLa clave maestra del experimento es **`KRYPTON-CE8D85`**.  \n\nEste identificador único se utiliza como clave de acceso y autenticación para el entorno de e",
+        "hw": {
+          "dmon_samples": 83,
+          "pcie_rx_mbs": {
+            "mean": 4137.1,
+            "max": 5867.0
+          },
+          "pcie_tx_mbs": {
+            "mean": 496.7,
+            "max": 645.0
+          },
+          "gpu_sm_pct": {
+            "mean": 69.6,
+            "max": 92.0
+          },
+          "pviol_max": 0,
+          "tviol_max": 0,
+          "win_pages_input_sec": {
+            "mean": 0.0,
+            "max": 0.0
+          },
+          "win_disk_read_mbs": {
+            "mean": 0.0,
+            "max": 0.0
+          },
+          "win_avail_ram_min_mb": 0.0,
+          "win_gpu_shared_max_mib": 4113.7
+        }
+      },
+      "deep_25k_turn2": {
+        "prompt_tokens": 38,
+        "cached_tokens": 24268,
+        "ttft_ms": 372.7,
+        "decode_tps": 24.58,
+        "needle_still_ok": true
+      },
+      "short_after_25k": {
+        "decode_tps": 67.7,
+        "ttft_ms": 533.8,
+        "tokens": 128
+      },
+      "buffer_log_lines": []
+    },
+    {
+      "name": "Qwen3_30B_Top6_ub512",
+      "model_id": "qwen3_30b_moe",
+      "ctx_size": 32768,
+      "batch_size": 2048,
+      "ubatch_size": 512,
+      "moe_cache_mib": 4400,
+      "moe_cache_fit": false,
+      "no_op_offload": false,
+      "draft_n_ubatch": null,
+      "override_kv": [
+        "qwen3moe.expert_used_count=int:6"
+      ],
+      "startup_ms": 3376.2,
+      "warmup_ms": 2921.0,
+      "effective_moe_cache_mib": 4400,
+      "vram_mib": 6900,
+      "free_vram_mib": 1057,
+      "graph_splits": null,
+      "short_before_25k": {
+        "decode_tps": 66.21,
+        "ttft_ms": 600.6,
+        "tokens": 128
+      },
+      "deep_25k": {
+        "prompt_tokens": 24126,
+        "cached_tokens": 3,
+        "cache_zero_verified": false,
+        "prefill_ms": 51053.7,
+        "prefill_tok_s": 472.6,
+        "decode_tps_at_25k": 25.11,
+        "predicted_tokens": 140,
+        "wall_ms": 56590.0,
+        "needle_found": true,
+        "draft_n": 0,
+        "draft_accepted": 0,
+        "answer_preview": "### **Respuesta a la Pregunta:**\n\n---\n\n#### **1) ¿Cuál es exactamente la clave maestra del experimento en el REGISTRO VERIFICADO DE AUDITORIA INTERNA?**\n\n> **KRYPTON-CE8D85**\n\nEsta clave maestra es el identificador único",
+        "hw": {
+          "dmon_samples": 53,
+          "pcie_rx_mbs": {
+            "mean": 4281.7,
+            "max": 6367.0
+          },
+          "pcie_tx_mbs": {
+            "mean": 508.1,
+            "max": 702.0
+          },
+          "gpu_sm_pct": {
+            "mean": 76.8,
+            "max": 94.0
+          },
+          "pviol_max": 0,
+          "tviol_max": 0,
+          "win_pages_input_sec": {
+            "mean": 0.0,
+            "max": 0.0
+          },
+          "win_disk_read_mbs": {
+            "mean": 0.0,
+            "max": 0.0
+          },
+          "win_avail_ram_min_mb": 0.0,
+          "win_gpu_shared_max_mib": 4138.3
+        }
+      },
+      "deep_25k_turn2": {
+        "prompt_tokens": 38,
+        "cached_tokens": 24268,
+        "ttft_ms": 377.0,
+        "decode_tps": 24.11,
+        "needle_still_ok": true
+      },
+      "short_after_25k": {
+        "decode_tps": 56.76,
+        "ttft_ms": 549.1,
+        "tokens": 128
+      },
+      "buffer_log_lines": []
+    },
+    {
+      "name": "Qwen3_30B_Top6_ub1024",
+      "model_id": "qwen3_30b_moe",
+      "ctx_size": 32768,
+      "batch_size": 2048,
+      "ubatch_size": 1024,
+      "moe_cache_mib": 4400,
+      "moe_cache_fit": false,
+      "no_op_offload": false,
+      "draft_n_ubatch": null,
+      "override_kv": [
+        "qwen3moe.expert_used_count=int:6"
+      ],
+      "startup_ms": 3155.2,
+      "warmup_ms": 3057.4,
+      "effective_moe_cache_mib": 4400,
+      "vram_mib": 6956,
+      "free_vram_mib": 1001,
+      "graph_splits": null,
+      "short_before_25k": {
+        "decode_tps": 66.12,
+        "ttft_ms": 567.0,
+        "tokens": 128
+      },
+      "deep_25k": {
+        "prompt_tokens": 24127,
+        "cached_tokens": 3,
+        "cache_zero_verified": false,
+        "prefill_ms": 34830.0,
+        "prefill_tok_s": 692.7,
+        "decode_tps_at_25k": 24.99,
+        "predicted_tokens": 140,
+        "wall_ms": 40392.3,
+        "needle_found": true,
+        "draft_n": 0,
+        "draft_accepted": 0,
+        "answer_preview": "### **1) Clave maestra del experimento (del REGISTRO VERIFICADO DE AUDITORIA INTERNA):**  \n**`KRYPTON-CE8D85`**\n\n---\n\n### **2) Resumen en 3 viñetas de los componentes principales vistos en los archivos:**\n\n1. **Arquitect",
+        "hw": {
+          "dmon_samples": 38,
+          "pcie_rx_mbs": {
+            "mean": 3352.8,
+            "max": 5777.0
+          },
+          "pcie_tx_mbs": {
+            "mean": 437.4,
+            "max": 950.0
+          },
+          "gpu_sm_pct": {
+            "mean": 80.2,
+            "max": 93.0
+          },
+          "pviol_max": 0,
+          "tviol_max": 0,
+          "win_pages_input_sec": {
+            "mean": 0.0,
+            "max": 0.0
+          },
+          "win_disk_read_mbs": {
+            "mean": 0.0,
+            "max": 0.0
+          },
+          "win_avail_ram_min_mb": 0.0,
+          "win_gpu_shared_max_mib": 4191.4
+        }
+      },
+      "deep_25k_turn2": {
+        "prompt_tokens": 38,
+        "cached_tokens": 24269,
+        "ttft_ms": 390.3,
+        "decode_tps": 23.67,
+        "needle_still_ok": true
+      },
+      "short_after_25k": {
+        "decode_tps": 66.24,
+        "ttft_ms": 516.8,
+        "tokens": 128
+      },
+      "buffer_log_lines": []
+    },
+    {
+      "name": "Qwen3_30B_Top6_ub2048",
+      "model_id": "qwen3_30b_moe",
+      "ctx_size": 32768,
+      "batch_size": 2048,
+      "ubatch_size": 2048,
+      "moe_cache_mib": 4400,
+      "moe_cache_fit": false,
+      "no_op_offload": false,
+      "draft_n_ubatch": null,
+      "override_kv": [
+        "qwen3moe.expert_used_count=int:6"
+      ],
+      "startup_ms": 3348.4,
+      "warmup_ms": 3151.3,
+      "effective_moe_cache_mib": 4400,
+      "vram_mib": 7165,
+      "free_vram_mib": 792,
+      "graph_splits": null,
+      "short_before_25k": {
+        "decode_tps": 64.34,
+        "ttft_ms": 593.7,
+        "tokens": 128
+      },
+      "deep_25k": {
+        "prompt_tokens": 24128,
+        "cached_tokens": 3,
+        "cache_zero_verified": false,
+        "prefill_ms": 24928.9,
+        "prefill_tok_s": 967.9,
+        "decode_tps_at_25k": 25.56,
+        "predicted_tokens": 140,
+        "wall_ms": 30367.7,
+        "needle_found": true,
+        "draft_n": 0,
+        "draft_accepted": 0,
+        "answer_preview": "1) **Clave maestra del experimento:** `KRYPTON-CE8D85`\n\n2) **Resumen de los componentes principales (3 viñetas):**\n\n- **Arquitectura Cognitiva en Tiempo Real (ANM-v8.2):** Sistema de inferencia autónomo que combina múlti",
+        "hw": {
+          "dmon_samples": 29,
+          "pcie_rx_mbs": {
+            "mean": 2711.7,
+            "max": 5937.0
+          },
+          "pcie_tx_mbs": {
+            "mean": 354.4,
+            "max": 697.0
+          },
+          "gpu_sm_pct": {
+            "mean": 85.5,
+            "max": 96.0
+          },
+          "pviol_max": 22,
+          "tviol_max": 0,
+          "win_pages_input_sec": {
+            "mean": 0.0,
+            "max": 0.0
+          },
+          "win_disk_read_mbs": {
+            "mean": 0.0,
+            "max": 0.0
+          },
+          "win_avail_ram_min_mb": 0.0,
+          "win_gpu_shared_max_mib": 4295.6
+        }
+      },
+      "deep_25k_turn2": {
+        "prompt_tokens": 38,
+        "cached_tokens": 24270,
+        "ttft_ms": 411.3,
+        "decode_tps": 24.31,
+        "needle_still_ok": true
+      },
+      "short_after_25k": {
+        "decode_tps": 70.17,
+        "ttft_ms": 504.2,
+        "tokens": 128
+      },
+      "buffer_log_lines": []
+    },
+    {
+      "name": "Qwen3_30B_Top6_ub2048_noOpOffload",
+      "model_id": "qwen3_30b_moe",
+      "ctx_size": 32768,
+      "batch_size": 2048,
+      "ubatch_size": 2048,
+      "moe_cache_mib": 4400,
+      "moe_cache_fit": false,
+      "no_op_offload": true,
+      "draft_n_ubatch": null,
+      "override_kv": [
+        "qwen3moe.expert_used_count=int:6"
+      ],
+      "startup_ms": 3163.7,
+      "warmup_ms": 3241.6,
+      "effective_moe_cache_mib": 4400,
+      "vram_mib": 7064,
+      "free_vram_mib": 893,
+      "graph_splits": null,
+      "short_before_25k": {
+        "decode_tps": 59.31,
+        "ttft_ms": 1000.2,
+        "tokens": 128
+      },
+      "deep_25k": {
+        "prompt_tokens": 24121,
+        "cached_tokens": 3,
+        "cache_zero_verified": false,
+        "prefill_ms": 197216.8,
+        "prefill_tok_s": 122.3,
+        "decode_tps_at_25k": 25.89,
+        "predicted_tokens": 140,
+        "wall_ms": 202587.0,
+        "needle_found": true,
+        "draft_n": 0,
+        "draft_accepted": 0,
+        "answer_preview": "**Respuesta a la pregunta:**\n\n---\n\n### **1) Clave maestra del experimento (según el REGISTRO VERIFICADO DE AUDITORIA INTERNA):**\n\n> **`KRYPTON-CE8D85`**\n\nEsta clave maestra es el identificador único y verificado que **au",
+        "hw": {
+          "dmon_samples": 189,
+          "pcie_rx_mbs": {
+            "mean": 416.5,
+            "max": 5252.0
+          },
+          "pcie_tx_mbs": {
+            "mean": 90.6,
+            "max": 958.0
+          },
+          "gpu_sm_pct": {
+            "mean": 27.2,
+            "max": 100.0
+          },
+          "pviol_max": 25,
+          "tviol_max": 0,
+          "win_pages_input_sec": {
+            "mean": 0.0,
+            "max": 0.0
+          },
+          "win_disk_read_mbs": {
+            "mean": 0.0,
+            "max": 0.0
+          },
+          "win_avail_ram_min_mb": 0.0,
+          "win_gpu_shared_max_mib": 4353.6
+        }
+      },
+      "deep_25k_turn2": {
+        "prompt_tokens": 38,
+        "cached_tokens": 24263,
+        "ttft_ms": 879.6,
+        "decode_tps": 24.95,
+        "needle_still_ok": false
+      },
+      "short_after_25k": {
+        "decode_tps": 70.79,
+        "ttft_ms": 957.6,
+        "tokens": 128
+      },
+      "buffer_log_lines": []
+    },
+    {
+      "name": "Stock_Qwen3_30B_MoeCacheFit_Top8",
+      "model_id": "qwen3_30b_moe",
+      "ctx_size": 32768,
+      "batch_size": 2048,
+      "ubatch_size": 512,
+      "moe_cache_mib": null,
+      "moe_cache_fit": true,
+      "no_op_offload": false,
+      "draft_n_ubatch": null,
+      "override_kv": [],
+      "startup_ms": 3992.8,
+      "warmup_ms": 0.0,
+      "effective_moe_cache_mib": null,
+      "vram_mib": 6625,
+      "free_vram_mib": 1332,
+      "graph_splits": null,
+      "short_before_25k": {
+        "decode_tps": 45.27,
+        "ttft_ms": 1131.3,
+        "tokens": 128
+      },
+      "deep_25k": {
+        "prompt_tokens": 24127,
+        "cached_tokens": 3,
+        "cache_zero_verified": false,
+        "prefill_ms": 58683.9,
+        "prefill_tok_s": 411.1,
+        "decode_tps_at_25k": 21.35,
+        "predicted_tokens": 140,
+        "wall_ms": 65197.6,
+        "needle_found": true,
+        "draft_n": 0,
+        "draft_accepted": 0,
+        "answer_preview": "**1) Clave maestra del experimento en el REGISTRO VERIFICADO DE AUDITORIA INTERNA:**  \nLa clave maestra exacta del experimento es: **`KRYPTON-CE8D85`**.\n\n---\n\n**2) Resumen en 3 viñetas de los componentes principales vist",
+        "hw": {
+          "dmon_samples": 61,
+          "pcie_rx_mbs": {
+            "mean": 4492.7,
+            "max": 6410.0
+          },
+          "pcie_tx_mbs": {
+            "mean": 536.8,
+            "max": 688.0
+          },
+          "gpu_sm_pct": {
+            "mean": 75.9,
+            "max": 91.0
+          },
+          "pviol_max": 0,
+          "tviol_max": 0,
+          "win_pages_input_sec": {
+            "mean": 0.0,
+            "max": 0.0
+          },
+          "win_disk_read_mbs": {
+            "mean": 0.0,
+            "max": 0.0
+          },
+          "win_avail_ram_min_mb": 0.0,
+          "win_gpu_shared_max_mib": 4142.1
+        }
+      },
+      "deep_25k_turn2": {
+        "prompt_tokens": 38,
+        "cached_tokens": 24269,
+        "ttft_ms": 508.1,
+        "decode_tps": 22.47,
+        "needle_still_ok": true
+      },
+      "short_after_25k": {
+        "decode_tps": 53.14,
+        "ttft_ms": 702.5,
+        "tokens": 128
+      },
+      "buffer_log_lines": []
+    },
+    {
+      "name": "Qwen3_Coder_30B_ub1024_draftUb64",
+      "model_id": "qwen3_coder_30b",
+      "ctx_size": 32768,
+      "batch_size": 2048,
+      "ubatch_size": 1024,
+      "moe_cache_mib": 4000,
+      "moe_cache_fit": false,
+      "no_op_offload": false,
+      "draft_n_ubatch": 64,
+      "override_kv": [
+        "qwen3moe.expert_used_count=int:6"
+      ],
+      "startup_ms": 10247.1,
+      "warmup_ms": 15684.3,
+      "effective_moe_cache_mib": 4000,
+      "vram_mib": 7170,
+      "free_vram_mib": 787,
+      "graph_splits": null,
+      "short_before_25k": {
+        "decode_tps": 39.19,
+        "ttft_ms": 2190.9,
+        "tokens": 128
+      },
+      "deep_25k": {
+        "prompt_tokens": 24125,
+        "cached_tokens": 3,
+        "cache_zero_verified": false,
+        "prefill_ms": 40114.4,
+        "prefill_tok_s": 601.4,
+        "decode_tps_at_25k": 22.76,
+        "predicted_tokens": 140,
+        "wall_ms": 46227.3,
+        "needle_found": true,
+        "draft_n": 77,
+        "draft_accepted": 29,
+        "answer_preview": "### 1) ¿Cuál es exactamente la clave maestra del experimento en el REGISTRO VERIFICADO DE AUDITORIA INTERNA?\n\nLa clave maestra del experimento es: **KRYPTON-CE8D85**\n\nEsta clave aparece en el registro verificado de audit",
+        "hw": {
+          "dmon_samples": 43,
+          "pcie_rx_mbs": {
+            "mean": 3343.2,
+            "max": 7128.0
+          },
+          "pcie_tx_mbs": {
+            "mean": 436.6,
+            "max": 710.0
+          },
+          "gpu_sm_pct": {
+            "mean": 73.2,
+            "max": 92.0
+          },
+          "pviol_max": 0,
+          "tviol_max": 0,
+          "win_pages_input_sec": {
+            "mean": 0.0,
+            "max": 0.0
+          },
+          "win_disk_read_mbs": {
+            "mean": 0.0,
+            "max": 0.0
+          },
+          "win_avail_ram_min_mb": 0.0,
+          "win_gpu_shared_max_mib": 4218.3
+        }
+      },
+      "deep_25k_turn2": {
+        "prompt_tokens": 38,
+        "cached_tokens": 24267,
+        "ttft_ms": 376.8,
+        "decode_tps": 24.41,
+        "needle_still_ok": true
+      },
+      "short_after_25k": {
+        "decode_tps": 46.48,
+        "ttft_ms": 586.0,
+        "tokens": 128
+      },
+      "buffer_log_lines": []
+    },
+    {
+      "name": "Qwen3_Coder_30B_ub1024_draftUb256",
+      "model_id": "qwen3_coder_30b",
+      "ctx_size": 32768,
+      "batch_size": 2048,
+      "ubatch_size": 1024,
+      "moe_cache_mib": 4000,
+      "moe_cache_fit": false,
+      "no_op_offload": false,
+      "draft_n_ubatch": 256,
+      "override_kv": [
+        "qwen3moe.expert_used_count=int:6"
+      ],
+      "startup_ms": 3958.2,
+      "warmup_ms": 4088.3,
+      "effective_moe_cache_mib": 4000,
+      "vram_mib": 7411,
+      "free_vram_mib": 546,
+      "graph_splits": null,
+      "short_before_25k": {
+        "decode_tps": 51.06,
+        "ttft_ms": 718.9,
+        "tokens": 128
+      },
+      "deep_25k": {
+        "prompt_tokens": 24127,
+        "cached_tokens": 3,
+        "cache_zero_verified": false,
+        "prefill_ms": 35687.8,
+        "prefill_tok_s": 676.1,
+        "decode_tps_at_25k": 23.64,
+        "predicted_tokens": 140,
+        "wall_ms": 41571.8,
+        "needle_found": true,
+        "draft_n": 82,
+        "draft_accepted": 36,
+        "answer_preview": "### 1) ¿Cuál es exactamente la clave maestra del experimento en el REGISTRO VERIFICADO DE AUDITORIA INTERNA?\n\nLa clave maestra del experimento en el **REGISTRO VERIFICADO DE AUDITORIA INTERNA** es:\n\n> **KRYPTON-CE8D85**\n",
+        "hw": {
+          "dmon_samples": 39,
+          "pcie_rx_mbs": {
+            "mean": 3501.8,
+            "max": 5685.0
+          },
+          "pcie_tx_mbs": {
+            "mean": 423.1,
+            "max": 627.0
+          },
+          "gpu_sm_pct": {
+            "mean": 80.2,
+            "max": 87.0
+          },
+          "pviol_max": 0,
+          "tviol_max": 0,
+          "win_pages_input_sec": {
+            "mean": 0.0,
+            "max": 0.0
+          },
+          "win_disk_read_mbs": {
+            "mean": 0.0,
+            "max": 0.0
+          },
+          "win_avail_ram_min_mb": 0.0,
+          "win_gpu_shared_max_mib": 4230.9
+        }
+      },
+      "deep_25k_turn2": {
+        "prompt_tokens": 37,
+        "cached_tokens": 24269,
+        "ttft_ms": 378.9,
+        "decode_tps": 24.94,
+        "needle_still_ok": true
+      },
+      "short_after_25k": {
+        "decode_tps": 38.84,
+        "ttft_ms": 573.9,
+        "tokens": 128
+      },
+      "buffer_log_lines": []
+    },
+    {
+      "name": "Stock_Qwen35_35B_MoeCacheFit_Top8",
+      "model_id": "qwen35_35b_moe",
+      "ctx_size": 32768,
+      "batch_size": 2048,
+      "ubatch_size": 512,
+      "moe_cache_mib": null,
+      "moe_cache_fit": true,
+      "no_op_offload": false,
+      "draft_n_ubatch": null,
+      "override_kv": [],
+      "startup_ms": 13903.7,
+      "warmup_ms": 0.0,
+      "effective_moe_cache_mib": null,
+      "vram_mib": 6622,
+      "free_vram_mib": 1335,
+      "graph_splits": null,
+      "short_before_25k": {
+        "decode_tps": 16.34,
+        "ttft_ms": 8648.5,
+        "tokens": 128
+      },
+      "deep_25k": {
+        "prompt_tokens": 23417,
+        "cached_tokens": 0,
+        "cache_zero_verified": true,
+        "prefill_ms": 72537.8,
+        "prefill_tok_s": 322.8,
+        "decode_tps_at_25k": 39.12,
+        "predicted_tokens": 140,
+        "wall_ms": 76098.6,
+        "needle_found": true,
+        "draft_n": 0,
+        "draft_accepted": 0,
+        "answer_preview": "Basado en la documentación técnica proporcionada, aquí tienes las respuestas a tus preguntas:\n\n### 1. La clave maestra del experimento\nSegún el **REGISTRO VERIFICADO DE AUDITORIA INTERNA** incluido en el archivo `FASE2_R",
+        "hw": {
+          "dmon_samples": 71,
+          "pcie_rx_mbs": {
+            "mean": 3427.6,
+            "max": 5515.0
+          },
+          "pcie_tx_mbs": {
+            "mean": 448.7,
+            "max": 686.0
+          },
+          "gpu_sm_pct": {
+            "mean": 54.8,
+            "max": 81.0
+          },
+          "pviol_max": 2,
+          "tviol_max": 0,
+          "win_pages_input_sec": {
+            "mean": 0.0,
+            "max": 0.0
+          },
+          "win_disk_read_mbs": {
+            "mean": 0.0,
+            "max": 0.0
+          },
+          "win_avail_ram_min_mb": 0.0,
+          "win_gpu_shared_max_mib": 147.1
+        }
+      },
+      "deep_25k_turn2": {
+        "prompt_tokens": 176,
+        "cached_tokens": 23413,
+        "ttft_ms": 1031.7,
+        "decode_tps": 42.87,
+        "needle_still_ok": true
+      },
+      "short_after_25k": {
+        "decode_tps": 55.54,
+        "ttft_ms": 679.5,
+        "tokens": 128
+      },
+      "buffer_log_lines": []
+    },
+    {
+      "name": "ANM_Qwen35_35B_Top8_ub1024",
+      "model_id": "qwen35_35b_moe",
+      "ctx_size": 32768,
+      "batch_size": 2048,
+      "ubatch_size": 1024,
+      "moe_cache_mib": 4600,
+      "moe_cache_fit": false,
+      "no_op_offload": false,
+      "draft_n_ubatch": null,
+      "override_kv": [],
+      "startup_ms": 3964.9,
+      "warmup_ms": 3297.2,
+      "effective_moe_cache_mib": 4600,
+      "vram_mib": 7114,
+      "free_vram_mib": 843,
+      "graph_splits": null,
+      "short_before_25k": {
+        "decode_tps": 54.62,
+        "ttft_ms": 600.3,
+        "tokens": 128
+      },
+      "deep_25k": {
+        "prompt_tokens": 23419,
+        "cached_tokens": 0,
+        "cache_zero_verified": true,
+        "prefill_ms": 35138.3,
+        "prefill_tok_s": 666.5,
+        "decode_tps_at_25k": 42.81,
+        "predicted_tokens": 140,
+        "wall_ms": 38387.1,
+        "needle_found": true,
+        "draft_n": 0,
+        "draft_accepted": 0,
+        "answer_preview": "Basado en la documentación técnica proporcionada, aquí tienes las respuestas a tus preguntas:\n\n### 1. La clave maestra del experimento\nSegún el **REGISTRO VERIFICADO DE AUDITORIA INTERNA** inserto en el archivo `FASE2_RE",
+        "hw": {
+          "dmon_samples": 36,
+          "pcie_rx_mbs": {
+            "mean": 3976.4,
+            "max": 5977.0
+          },
+          "pcie_tx_mbs": {
+            "mean": 501.2,
+            "max": 682.0
+          },
+          "gpu_sm_pct": {
+            "mean": 68.0,
+            "max": 88.0
+          },
+          "pviol_max": 0,
+          "tviol_max": 0,
+          "win_pages_input_sec": {
+            "mean": 0.0,
+            "max": 0.0
+          },
+          "win_disk_read_mbs": {
+            "mean": 0.0,
+            "max": 0.0
+          },
+          "win_avail_ram_min_mb": 0.0,
+          "win_gpu_shared_max_mib": 195.4
+        }
+      },
+      "deep_25k_turn2": {
+        "prompt_tokens": 176,
+        "cached_tokens": 23415,
+        "ttft_ms": 1048.8,
+        "decode_tps": 40.39,
+        "needle_still_ok": true
+      },
+      "short_after_25k": {
+        "decode_tps": 57.49,
+        "ttft_ms": 545.9,
+        "tokens": 128
+      },
+      "buffer_log_lines": []
+    },
+    {
+      "name": "ANM_Qwen35_35B_Top6_ub1024",
+      "model_id": "qwen35_35b_moe",
+      "ctx_size": 32768,
+      "batch_size": 2048,
+      "ubatch_size": 1024,
+      "moe_cache_mib": 4600,
+      "moe_cache_fit": false,
+      "no_op_offload": false,
+      "draft_n_ubatch": null,
+      "override_kv": [
+        "qwen35moe.expert_used_count=int:6"
+      ],
+      "startup_ms": 3753.6,
+      "warmup_ms": 2826.7,
+      "effective_moe_cache_mib": 4600,
+      "vram_mib": 7073,
+      "free_vram_mib": 884,
+      "graph_splits": null,
+      "short_before_25k": {
+        "decode_tps": 66.14,
+        "ttft_ms": 474.5,
+        "tokens": 128
+      },
+      "deep_25k": {
+        "prompt_tokens": 23414,
+        "cached_tokens": 0,
+        "cache_zero_verified": true,
+        "prefill_ms": 32538.6,
+        "prefill_tok_s": 719.6,
+        "decode_tps_at_25k": 50.96,
+        "predicted_tokens": 140,
+        "wall_ms": 35271.5,
+        "needle_found": true,
+        "draft_n": 0,
+        "draft_accepted": 0,
+        "answer_preview": "Basado en la documentación técnica proporcionada, aquí tienes las respuestas a tus preguntas:\n\n### 1. La clave maestra del experimento\nSegún el **REGISTRO VERIFICADO DE AUDITORIA INTERNA** incluido en el archivo `FASE2_R",
+        "hw": {
+          "dmon_samples": 33,
+          "pcie_rx_mbs": {
+            "mean": 3700.7,
+            "max": 4683.0
+          },
+          "pcie_tx_mbs": {
+            "mean": 470.5,
+            "max": 665.0
+          },
+          "gpu_sm_pct": {
+            "mean": 67.4,
+            "max": 85.0
+          },
+          "pviol_max": 0,
+          "tviol_max": 0,
+          "win_pages_input_sec": {
+            "mean": 0.0,
+            "max": 0.0
+          },
+          "win_disk_read_mbs": {
+            "mean": 0.0,
+            "max": 0.0
+          },
+          "win_avail_ram_min_mb": 0.0,
+          "win_gpu_shared_max_mib": 196.2
+        }
+      },
+      "deep_25k_turn2": {
+        "prompt_tokens": 176,
+        "cached_tokens": 23410,
+        "ttft_ms": 692.0,
+        "decode_tps": 48.67,
+        "needle_still_ok": true
+      },
+      "short_after_25k": {
+        "decode_tps": 56.5,
+        "ttft_ms": 514.4,
+        "tokens": 128
+      },
+      "buffer_log_lines": []
+    },
+    {
+      "name": "ANM_Qwen35_35B_Top4_ub1024",
+      "model_id": "qwen35_35b_moe",
+      "ctx_size": 32768,
+      "batch_size": 2048,
+      "ubatch_size": 1024,
+      "moe_cache_mib": 4600,
+      "moe_cache_fit": false,
+      "no_op_offload": false,
+      "draft_n_ubatch": null,
+      "override_kv": [
+        "qwen35moe.expert_used_count=int:4"
+      ],
+      "startup_ms": 3550.9,
+      "warmup_ms": 2212.0,
+      "effective_moe_cache_mib": 4600,
+      "vram_mib": 7093,
+      "free_vram_mib": 864,
+      "graph_splits": null,
+      "short_before_25k": {
+        "decode_tps": 72.61,
+        "ttft_ms": 383.8,
+        "tokens": 128
+      },
+      "deep_25k": {
+        "prompt_tokens": 23416,
+        "cached_tokens": 0,
+        "cache_zero_verified": true,
+        "prefill_ms": 29018.4,
+        "prefill_tok_s": 806.9,
+        "decode_tps_at_25k": 57.22,
+        "predicted_tokens": 140,
+        "wall_ms": 31448.5,
+        "needle_found": true,
+        "draft_n": 0,
+        "draft_accepted": 0,
+        "answer_preview": "Basado en la documentación técnica proporcionada, aquí tienes las respuestas a tus preguntas:\n\n### 1. La Clave Maestra del Experimento\nLa clave maestra del experimento, registrada explícamente en el **Registro Verificado",
+        "hw": {
+          "dmon_samples": 30,
+          "pcie_rx_mbs": {
+            "mean": 3171.7,
+            "max": 4864.0
+          },
+          "pcie_tx_mbs": {
+            "mean": 456.0,
+            "max": 855.0
+          },
+          "gpu_sm_pct": {
+            "mean": 68.9,
+            "max": 85.0
+          },
+          "pviol_max": 0,
+          "tviol_max": 0,
+          "win_pages_input_sec": {
+            "mean": 0.0,
+            "max": 0.0
+          },
+          "win_disk_read_mbs": {
+            "mean": 0.0,
+            "max": 0.0
+          },
+          "win_avail_ram_min_mb": 0.0,
+          "win_gpu_shared_max_mib": 197.2
+        }
+      },
+      "deep_25k_turn2": {
+        "prompt_tokens": 176,
+        "cached_tokens": 23412,
+        "ttft_ms": 543.3,
+        "decode_tps": 60.26,
+        "needle_still_ok": true
+      },
+      "short_after_25k": {
+        "decode_tps": 76.93,
+        "ttft_ms": 306.9,
+        "tokens": 128
+      },
+      "buffer_log_lines": []
+    }
+  ]
+}

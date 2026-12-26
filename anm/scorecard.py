@@ -857,6 +857,192 @@ def build_all_scorecards(root: Path) -> list[Path]:
         )
         written.append(render_scorecard_png(p12_spec, out_dir / "anm_phase12_three_tier_scorecard.png"))
 
+    # ---- Scorecard 5: Phase 14 — Fair --moe-cache-fit Baselines, Real 24K Filled Decode, & Exact KLD ----
+    p14_e1 = _load_json(root / "results" / "phase14" / "exp1_ubatch_and_hybrid.json")
+    p14_e2 = _load_json(root / "results" / "phase14" / "exp2_kld_real.json")
+    if p14_e1 and p14_e1.get("runs"):
+        runs1 = p14_e1["runs"]
+        runs2 = p14_e2.get("runs", []) if p14_e2 else []
+
+        c_35_t6 = _find_by(runs1, "name", "ANM_Qwen35_35B_Top6_ub1024")
+        c_35_t8 = _find_by(runs1, "name", "ANM_Qwen35_35B_Top8_ub1024")
+        c_35_st = _find_by(runs1, "name", "Stock_Qwen35_35B_MoeCacheFit_Top8")
+        c_30_anm = _find_by(runs1, "name", "Qwen3_30B_Top6_ub2048")
+        c_30_st = _find_by(runs1, "name", "Stock_Qwen3_30B_MoeCacheFit_Top8")
+
+        k_35_ref = _find_by(runs2, "label", "REF_Qwen35_35B_IQ2M_Top8")
+        k_35_t6 = _find_by(runs2, "label", "Qwen35_35B_IQ2M_Top6_vs_Top8")
+        k_30_t6 = _find_by(runs2, "label", "IQ2_M_Top6_q4KV")
+        k_30_t8 = _find_by(runs2, "label", "IQ2_M_Top8_q4KV")
+
+        def _d25(d: dict, k: str, div: float = 1.0, dec: int = 2, suf: str = "") -> str:
+            v = (d.get("deep_25k") or {}).get(k)
+            if v is None:
+                return "—"
+            val = float(v) / div
+            return f"{val:.{dec}f}{suf}"
+
+        def _t2(d: dict, k: str, suf: str = "") -> str:
+            v = (d.get("deep_25k_turn2") or {}).get(k)
+            return f"{v}{suf}" if v is not None else "—"
+
+        def _ndl(d: dict) -> str:
+            v = (d.get("deep_25k") or {}).get("needle_found")
+            return "100%" if v is True else ("0%" if v is False else "—")
+
+        def _pg(d: dict) -> str:
+            v = ((d.get("deep_25k") or {}).get("hw") or {}).get("win_pages_input_sec", {}).get("max")
+            return f"{v}/s" if v is not None else "—"
+
+        p14_rows = [
+            ScorecardRow(
+                "24K Real Filled\nContext (32K)",
+                "24K Cold Prefill Time (cache_n=0)",
+                "seconds ↓",
+                (
+                    _d25(c_35_t6, "prefill_ms", 1000.0, 2, "s"),
+                    _d25(c_35_t8, "prefill_ms", 1000.0, 2, "s"),
+                    _d25(c_35_st, "prefill_ms", 1000.0, 2, "s"),
+                    _d25(c_30_anm, "prefill_ms", 1000.0, 2, "s"),
+                    _d25(c_30_st, "prefill_ms", 1000.0, 2, "s"),
+                ),
+                "lower",
+            ),
+            ScorecardRow(
+                "24K Real Filled\nContext (32K)",
+                "24K Prefill Throughput",
+                "tok/s ↑",
+                (
+                    _d25(c_35_t6, "prefill_tok_s", 1.0, 1),
+                    _d25(c_35_t8, "prefill_tok_s", 1.0, 1),
+                    _d25(c_35_st, "prefill_tok_s", 1.0, 1),
+                    _d25(c_30_anm, "prefill_tok_s", 1.0, 1),
+                    _d25(c_30_st, "prefill_tok_s", 1.0, 1),
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "24K Real Filled\nContext (32K)",
+                "Decode Speed AT 24K Filled Tokens",
+                "tok/s ↑",
+                (
+                    _d25(c_35_t6, "decode_tps_at_25k", 1.0, 2),
+                    _d25(c_35_t8, "decode_tps_at_25k", 1.0, 2),
+                    _d25(c_35_st, "decode_tps_at_25k", 1.0, 2),
+                    _d25(c_30_anm, "decode_tps_at_25k", 1.0, 2),
+                    _d25(c_30_st, "decode_tps_at_25k", 1.0, 2),
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "24K Real Filled\nContext (32K)",
+                "Turn-2 Decode AT 24K Cached",
+                "tok/s ↑",
+                (
+                    _t2(c_35_t6, "decode_tps"),
+                    _t2(c_35_t8, "decode_tps"),
+                    _t2(c_35_st, "decode_tps"),
+                    _t2(c_30_anm, "decode_tps"),
+                    _t2(c_30_st, "decode_tps"),
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "24K Real Filled\nContext (32K)",
+                "Turn-2 Cached TTFT (24K KV Hit)",
+                "ms ↓",
+                (
+                    _t2(c_35_t6, "ttft_ms", " ms"),
+                    _t2(c_35_t8, "ttft_ms", " ms"),
+                    _t2(c_35_st, "ttft_ms", " ms"),
+                    _t2(c_30_anm, "ttft_ms", " ms"),
+                    _t2(c_30_st, "ttft_ms", " ms"),
+                ),
+                "lower",
+            ),
+            ScorecardRow(
+                "24K Real Filled\nContext (32K)",
+                "24K Needle Exact Recall",
+                "pass ↑",
+                (_ndl(c_35_t6), _ndl(c_35_t8), _ndl(c_35_st), _ndl(c_30_anm), _ndl(c_30_st)),
+                "higher",
+            ),
+            ScorecardRow(
+                "Short Context\n(Post-24K)",
+                "Short Decode After 24K Prefill",
+                "tok/s ↑",
+                (
+                    _f((c_35_t6.get("short_after_25k") or {}).get("decode_tps")),
+                    _f((c_35_t8.get("short_after_25k") or {}).get("decode_tps")),
+                    _f((c_35_st.get("short_after_25k") or {}).get("decode_tps")),
+                    _f((c_30_anm.get("short_after_25k") or {}).get("decode_tps")),
+                    _f((c_30_st.get("short_after_25k") or {}).get("decode_tps")),
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "Distribution\nFidelity (KLD)",
+                "Mean KL-Divergence (4K ES+Code)",
+                "nats ↓",
+                (
+                    f"{k_35_t6['mean_kld']:.4f} (vs T8)" if k_35_t6.get("mean_kld") is not None else "—",
+                    f"ref (PPL {k_35_ref.get('ppl', 0):.2f})",
+                    f"ref (PPL {k_35_ref.get('ppl', 0):.2f})",
+                    f"{k_30_t6['mean_kld']:.4f} (vs Q4)" if k_30_t6.get("mean_kld") is not None else "—",
+                    f"{k_30_t8['mean_kld']:.4f} (vs Q4)" if k_30_t8.get("mean_kld") is not None else "—",
+                ),
+                "none",
+            ),
+            ScorecardRow(
+                "Distribution\nFidelity (KLD)",
+                "Same Top-1 Token Agreement",
+                "exact % ↑",
+                (
+                    f"{k_35_t6['same_top1_pct']:.2f}% (vs T8)" if k_35_t6.get("same_top1_pct") is not None else "—",
+                    "100% (self ref)",
+                    "100% (self ref)",
+                    f"{k_30_t6['same_top1_pct']:.2f}% (vs Q4)" if k_30_t6.get("same_top1_pct") is not None else "—",
+                    f"{k_30_t8['same_top1_pct']:.2f}% (vs Q4)" if k_30_t8.get("same_top1_pct") is not None else "—",
+                ),
+                "none",
+            ),
+            ScorecardRow(
+                "Hardware &\nMemory Safety",
+                "Peak Dedicated VRAM (8188 MiB)",
+                "MiB ↓",
+                (
+                    _f(c_35_t6.get("vram_mib")),
+                    _f(c_35_t8.get("vram_mib")),
+                    _f(c_35_st.get("vram_mib")),
+                    _f(c_30_anm.get("vram_mib")),
+                    _f(c_30_st.get("vram_mib")),
+                ),
+                "lower",
+            ),
+            ScorecardRow(
+                "Hardware &\nMemory Safety",
+                "Windows NVMe Paging (Pages In/s)",
+                "pages/s ↓",
+                (_pg(c_35_t6), _pg(c_35_t8), _pg(c_35_st), _pg(c_30_anm), _pg(c_30_st)),
+                "lower",
+            ),
+        ]
+        p14_spec = ScorecardSpec(
+            title="ANM Phase 14 — Fair --moe-cache-fit vs ANM @ 24K Filled + Real KLD",
+            subtitle="Controlled RTX 4060 8 GB benchmarks (fixed cache, unique nonce, 23.4K-24.1K real filled tokens)",
+            footnote="KLD refs: Qwen3.5-35B Top-6 vs Top-8 (PPL 8.40); Qwen3-30B IQ2_M vs Gold Q4_K_M Top-8 (PPL 8.58). Sources: results/phase14/exp1+exp2",
+            columns=(
+                "ANM Qwen3.5-35B\nTop-6 (ub1024)",
+                "ANM Qwen3.5-35B\nTop-8 (ub1024)",
+                "Stock Qwen3.5-35B\n--moe-cache-fit",
+                "ANM Qwen3-30B\nTop-6 (ub2048)",
+                "Stock Qwen3-30B\n--moe-cache-fit",
+            ),
+            rows=tuple(p14_rows),
+            featured_col=0,
+        )
+        written.append(render_scorecard_png(p14_spec, out_dir / "anm_phase14_fair_25k_and_kld_scorecard.png"))
+
     return written
 
 
