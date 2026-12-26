@@ -1,0 +1,33 @@
+# Local model weights & prebuilt llama.cpp binaries (too large for GitHub)
+models/
+bin/
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+
+# Large binary artifacts, synthetic shards, PEFT weight dumps & local runtime DB/KV caches
+*.gguf
+*.safetensors
+*.anm
+*.sqlite
+*.sqlite-journal
+*.db
+*.part
+results/shards/
+results/loras/
+results/*kv_disk/
+results/phase*/kv_disk_cache/
+results/phase*/peft_*/
+results/live_*.jsonl
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,32 @@
+{
+  "code": {
+    "domain": "code",
+    "rank": 8,
+    "alpha": 16,
+    "trainable_params": 5046272,
+    "train_examples": 32,
+    "model_load_s": 25.8,
+    "train_time_s": 72.34,
+    "peak_vram_allocated_mib": 6122.8,
+    "peak_vram_reserved_mib": 7024.0,
+    "initial_loss": 0.3913,
+    "final_loss": 0.0075,
+    "gguf_path": "C:\\Users\\jhonz\\Desktop\\hipo\\models\\loras\\anm_code_star_r8.gguf",
+    "gguf_size_mib": 9.64
+  },
+  "data": {
+    "domain": "data",
+    "rank": 8,
+    "alpha": 16,
+    "trainable_params": 5046272,
+    "train_examples": 32,
+    "model_load_s": 25.54,
+    "train_time_s": 3090.69,
+    "peak_vram_allocated_mib": 9443.4,
+    "peak_vram_reserved_mib": 11020.0,
+    "initial_loss": 0.4431,
+    "final_loss": 0.0075,
+    "gguf_path": "C:\\Users\\jhonz\\Desktop\\hipo\\models\\loras\\anm_data_star_r8.gguf",
+    "gguf_size_mib": 9.64
+  }
+}

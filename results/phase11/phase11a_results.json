@@ -1,0 +1,553 @@
+{
+  "exp_11_1_gated_dflash": [
+    {
+      "label": "Coder30B_5300_K6_noDFlash",
+      "status": "ok",
+      "startup_ms": 9466.1,
+      "warmup_ms": 11073.1,
+      "vram_mib": 7026,
+      "free_vram_mib": 1162,
+      "pure_score": "5/6",
+      "pure_pct": 83.3,
+      "avg_tps": 57.71,
+      "code_avg_tps": 49.87,
+      "prose_avg_tps": 65.54,
+      "peak_tps": 70.57,
+      "total_wall_s": 28.11,
+      "draft_acc_pct": null,
+      "html_probe": null,
+      "probes": [
+        {
+          "pid": "P1_lru_py",
+          "ok": true,
+          "tokens": 281,
+          "finish_reason": "stop",
+          "tps": 36.73,
+          "ttft_ms": 2979.2,
+          "wall_ms": 10602.8,
+          "draft_n": 0,
+          "draft_acc": 0
+        },
+        {
+          "pid": "P2_dijkstra_py",
+          "ok": true,
+          "tokens": 412,
+          "finish_reason": "stop",
+          "tps": 54.4,
+          "ttft_ms": 661.1,
+          "wall_ms": 8216.4,
+          "draft_n": 0,
+          "draft_acc": 0
+        },
+        {
+          "pid": "P3_intervals_py",
+          "ok": true,
+          "tokens": 230,
+          "finish_reason": "stop",
+          "tps": 58.49,
+          "ttft_ms": 508.6,
+          "wall_ms": 4423.7,
+          "draft_n": 0,
+          "draft_acc": 0
+        },
+        {
+          "pid": "P4_es_ecuador",
+          "ok": false,
+          "tokens": 123,
+          "finish_reason": "stop",
+          "tps": 65.42,
+          "ttft_ms": 531.3,
+          "wall_ms": 2396.2,
+          "draft_n": 0,
+          "draft_acc": 0
+        },
+        {
+          "pid": "P5_es_math_div",
+          "ok": true,
+          "tokens": 19,
+          "finish_reason": "stop",
+          "tps": 60.62,
+          "ttft_ms": 349.3,
+          "wall_ms": 646.2,
+          "draft_n": 0,
+          "draft_acc": 0
+        },
+        {
+          "pid": "P6_es_prec",
+          "ok": true,
+          "tokens": 105,
+          "finish_reason": "stop",
+          "tps": 70.57,
+          "ttft_ms": 349.7,
+          "wall_ms": 1823.5,
+          "draft_n": 0,
+          "draft_acc": 0
+        }
+      ]
+    },
+    {
+      "label": "Coder30B_4900_K6_DFlash_p000_ub64",
+      "status": "ok",
+      "startup_ms": 4169.5,
+      "warmup_ms": 4084.2,
+      "vram_mib": 7015,
+      "free_vram_mib": 1173,
+      "pure_score": "4/6",
+      "pure_pct": 66.7,
+      "avg_tps": 57.42,
+      "code_avg_tps": 67.39,
+      "prose_avg_tps": 47.44,
+      "peak_tps": 76.16,
+      "total_wall_s": 21.63,
+      "draft_acc_pct": 33.5,
+      "html_probe": null,
+      "probes": [
+        {
+          "pid": "P1_lru_py",
+          "ok": true,
+          "tokens": 286,
+          "finish_reason": "stop",
+          "tps": 56.14,
+          "ttft_ms": 748.6,
+          "wall_ms": 5825.6,
+          "draft_n": 504,
+          "draft_acc": 222
+        },
+        {
+          "pid": "P2_dijkstra_py",
+          "ok": true,
+          "tokens": 321,
+          "finish_reason": "stop",
+          "tps": 69.87,
+          "ttft_ms": 544.0,
+          "wall_ms": 5124.1,
+          "draft_n": 480,
+          "draft_acc": 260
+        },
+        {
+          "pid": "P3_intervals_py",
+          "ok": false,
+          "tokens": 323,
+          "finish_reason": "stop",
+          "tps": 76.16,
+          "ttft_ms": 471.8,
+          "wall_ms": 4700.5,
+          "draft_n": 440,
+          "draft_acc": 267
+        },
+        {
+          "pid": "P4_es_ecuador",
+          "ok": false,
+          "tokens": 105,
+          "finish_reason": "stop",
+          "tps": 35.94,
+          "ttft_ms": 395.2,
+          "wall_ms": 3288.9,
+          "draft_n": 664,
+          "draft_acc": 21
+        },
+        {
+          "pid": "P5_es_math_div",
+          "ok": true,
+          "tokens": 19,
+          "finish_reason": "stop",
+          "tps": 59.05,
+          "ttft_ms": 317.5,
+          "wall_ms": 622.6,
+          "draft_n": 40,
+          "draft_acc": 13
+        },
+        {
+          "pid": "P6_es_prec",
+          "ok": true,
+          "tokens": 82,
+          "finish_reason": "stop",
+          "tps": 47.34,
+          "ttft_ms": 354.8,
+          "wall_ms": 2066.1,
+          "draft_n": 328,
+          "draft_acc": 40
+        }
+      ]
+    },
+    {
+      "label": "Coder30B_4900_K6_DFlash_p035_ub64",
+      "status": "ok",
+      "startup_ms": 3930.8,
+      "warmup_ms": 4129.9,
+      "vram_mib": 7029,
+      "free_vram_mib": 1159,
+      "pure_score": "3/6",
+      "pure_pct": 50.0,
+      "avg_tps": 60.3,
+      "code_avg_tps": 72.3,
+      "prose_avg_tps": 48.31,
+      "peak_tps": 85.02,
+      "total_wall_s": 20.89,
+      "draft_acc_pct": 58.3,
+      "html_probe": null,
+      "probes": [
+        {
+          "pid": "P1_lru_py",
+          "ok": true,
+          "tokens": 261,
+          "finish_reason": "stop",
+          "tps": 55.35,
+          "ttft_ms": 741.8,
+          "wall_ms": 5439.0,
+          "draft_n": 338,
+          "draft_acc": 200
+        },
+        {
+          "pid": "P2_dijkstra_py",
+          "ok": false,
+          "tokens": 350,
+          "finish_reason": "stop",
+          "tps": 76.53,
+          "ttft_ms": 591.6,
+          "wall_ms": 5152.2,
+          "draft_n": 397,
+          "draft_acc": 294
+        },
+        {
+          "pid": "P3_intervals_py",
+          "ok": false,
+          "tokens": 240,
+          "finish_reason": "stop",
+          "tps": 85.02,
+          "ttft_ms": 479.4,
+          "wall_ms": 3290.8,
+          "draft_n": 258,
+          "draft_acc": 204
+        },
+        {
+          "pid": "P4_es_ecuador",
+          "ok": false,
+          "tokens": 135,
+          "finish_reason": "stop",
+          "tps": 39.09,
+          "ttft_ms": 480.0,
+          "wall_ms": 3908.1,
+          "draft_n": 136,
+          "draft_acc": 26
+        },
+        {
+          "pid": "P5_es_math_div",
+          "ok": true,
+          "tokens": 19,
+          "finish_reason": "stop",
+          "tps": 55.44,
+          "ttft_ms": 364.1,
+          "wall_ms": 689.0,
+          "draft_n": 22,
+          "draft_acc": 12
+        },
+        {
+          "pid": "P6_es_prec",
+          "ok": true,
+          "tokens": 106,
+          "finish_reason": "stop",
+          "tps": 50.4,
+          "ttft_ms": 324.0,
+          "wall_ms": 2407.8,
+          "draft_n": 208,
+          "draft_acc": 56
+        }
+      ]
+    },
+    {
+      "label": "Coder30B_4900_K6_DFlash_p055_ub64",
+      "status": "ok",
+      "startup_ms": 3948.1,
+      "warmup_ms": 3511.2,
+      "vram_mib": 7018,
+      "free_vram_mib": 1170,
+      "pure_score": "4/6",
+      "pure_pct": 66.7,
+      "avg_tps": 64.98,
+      "code_avg_tps": 73.57,
+      "prose_avg_tps": 56.38,
+      "peak_tps": 83.41,
+      "total_wall_s": 19.71,
+      "draft_acc_pct": 77.3,
+      "html_probe": null,
+      "probes": [
+        {
+          "pid": "P1_lru_py",
+          "ok": true,
+          "tokens": 268,
+          "finish_reason": "stop",
+          "tps": 60.09,
+          "ttft_ms": 758.3,
+          "wall_ms": 5201.6,
+          "draft_n": 253,
+          "draft_acc": 197
+        },
+        {
+          "pid": "P2_dijkstra_py",
+          "ok": true,
+          "tokens": 452,
+          "finish_reason": "stop",
+          "tps": 83.41,
+          "ttft_ms": 566.5,
+          "wall_ms": 5973.5,
+          "draft_n": 425,
+          "draft_acc": 357
+        },
+        {
+          "pid": "P3_intervals_py",
+          "ok": false,
+          "tokens": 228,
+          "finish_reason": "stop",
+          "tps": 77.22,
+          "ttft_ms": 472.2,
+          "wall_ms": 3412.1,
+          "draft_n": 231,
+          "draft_acc": 187
+        },
+        {
+          "pid": "P4_es_ecuador",
+          "ok": false,
+          "tokens": 132,
+          "finish_reason": "stop",
+          "tps": 50.46,
+          "ttft_ms": 479.3,
+          "wall_ms": 3075.7,
+          "draft_n": 59,
+          "draft_acc": 21
+        },
+        {
+          "pid": "P5_es_math_div",
+          "ok": true,
+          "tokens": 19,
+          "finish_reason": "stop",
+          "tps": 58.17,
+          "ttft_ms": 328.6,
+          "wall_ms": 638.2,
+          "draft_n": 17,
+          "draft_acc": 12
+        },
+        {
+          "pid": "P6_es_prec",
+          "ok": true,
+          "tokens": 67,
+          "finish_reason": "stop",
+          "tps": 60.51,
+          "ttft_ms": 322.1,
+          "wall_ms": 1412.9,
+          "draft_n": 60,
+          "draft_acc": 34
+        }
+      ]
+    }
+  ],
+  "exp_11_2_kv_and_html": [
+    {
+      "label": "Qwen3_30B_5300_K6_q4_0",
+      "status": "ok",
+      "startup_ms": 9594.1,
+      "warmup_ms": 12152.7,
+      "vram_mib": 7014,
+      "free_vram_mib": 1174,
+      "pure_score": "6/6",
+      "pure_pct": 100.0,
+      "avg_tps": 54.3,
+      "code_avg_tps": 58.24,
+      "prose_avg_tps": 50.36,
+      "peak_tps": 64.96,
+      "total_wall_s": 25.25,
+      "draft_acc_pct": null,
+      "html_probe": {
+        "tokens": 3072,
+        "tps": 72.73,
+        "ttft_ms": 657.0,
+        "wall_ms": 42884.0,
+        "finish_reason": "length",
+        "complete_html": false
+      },
+      "probes": [
+        {
+          "pid": "P1_lru_py",
+          "ok": true,
+          "tokens": 283,
+          "finish_reason": "stop",
+          "tps": 46.01,
+          "ttft_ms": 2867.5,
+          "wall_ms": 8997.0,
+          "draft_n": 0,
+          "draft_acc": 0
+        },
+        {
+          "pid": "P2_dijkstra_py",
+          "ok": true,
+          "tokens": 350,
+          "finish_reason": "stop",
+          "tps": 64.96,
+          "ttft_ms": 673.1,
+          "wall_ms": 6046.0,
+          "draft_n": 0,
+          "draft_acc": 0
+        },
+        {
+          "pid": "P3_intervals_py",
+          "ok": true,
+          "tokens": 168,
+          "finish_reason": "stop",
+          "tps": 63.74,
+          "ttft_ms": 490.9,
+          "wall_ms": 3111.1,
+          "draft_n": 0,
+          "draft_acc": 0
+        },
+        {
+          "pid": "P4_es_ecuador",
+          "ok": true,
+          "tokens": 176,
+          "finish_reason": "stop",
+          "tps": 59.08,
+          "ttft_ms": 1088.7,
+          "wall_ms": 4050.9,
+          "draft_n": 0,
+          "draft_acc": 0
+        },
+        {
+          "pid": "P5_es_math_div",
+          "ok": true,
+          "tokens": 15,
+          "finish_reason": "stop",
+          "tps": 38.69,
+          "ttft_ms": 477.9,
+          "wall_ms": 839.7,
+          "draft_n": 0,
+          "draft_acc": 0
+        },
+        {
+          "pid": "P6_es_prec",
+          "ok": true,
+          "tokens": 97,
+          "finish_reason": "stop",
+          "tps": 53.31,
+          "ttft_ms": 404.2,
+          "wall_ms": 2205.1,
+          "draft_n": 0,
+          "draft_acc": 0
+        }
+      ]
+    },
+    {
+      "label": "Qwen3_30B_5300_K6_iq4_nl",
+      "status": "ok",
+      "startup_ms": 3540.5,
+      "warmup_ms": 3682.6,
+      "vram_mib": 7012,
+      "free_vram_mib": 1176,
+      "pure_score": "4/6",
+      "pure_pct": 66.7,
+      "avg_tps": 32.68,
+      "code_avg_tps": 33.18,
+      "prose_avg_tps": 32.19,
+      "peak_tps": 35.92,
+      "total_wall_s": 34.84,
+      "draft_acc_pct": null,
+      "html_probe": {
+        "tokens": 3072,
+        "tps": 10.22,
+        "ttft_ms": 637.1,
+        "wall_ms": 301231.1,
+        "finish_reason": "length",
+        "complete_html": false
+      },
+      "probes": [
+        {
+          "pid": "P1_lru_py",
+          "ok": true,
+          "tokens": 247,
+          "finish_reason": "stop",
+          "tps": 33.82,
+          "ttft_ms": 833.4,
+          "wall_ms": 8107.4,
+          "draft_n": 0,
+          "draft_acc": 0
+        },
+        {
+          "pid": "P2_dijkstra_py",
+          "ok": true,
+          "tokens": 326,
+          "finish_reason": "stop",
+          "tps": 32.08,
+          "ttft_ms": 601.9,
+          "wall_ms": 10732.0,
+          "draft_n": 0,
+          "draft_acc": 0
+        },
+        {
+          "pid": "P3_intervals_py",
+          "ok": false,
+          "tokens": 190,
+          "finish_reason": "stop",
+          "tps": 33.63,
+          "ttft_ms": 533.6,
+          "wall_ms": 6153.7,
+          "draft_n": 0,
+          "draft_acc": 0
+        },
+        {
+          "pid": "P4_es_ecuador",
+          "ok": false,
+          "tokens": 159,
+          "finish_reason": "stop",
+          "tps": 35.92,
+          "ttft_ms": 608.9,
+          "wall_ms": 5007.4,
+          "draft_n": 0,
+          "draft_acc": 0
+        },
+        {
+          "pid": "P5_es_math_div",
+          "ok": true,
+          "tokens": 21,
+          "finish_reason": "stop",
+          "tps": 27.58,
+          "ttft_ms": 521.4,
+          "wall_ms": 1246.6,
+          "draft_n": 0,
+          "draft_acc": 0
+        },
+        {
+          "pid": "P6_es_prec",
+          "ok": true,
+          "tokens": 105,
+          "finish_reason": "stop",
+          "tps": 33.07,
+          "ttft_ms": 443.7,
+          "wall_ms": 3588.9,
+          "draft_n": 0,
+          "draft_acc": 0
+        }
+      ]
+    }
+  ],
+  "exp_11_3_socket_graph_tool": {
+    "idle_graph": {
+      "consolidations_done": 1,
+      "turns_after": 5,
+      "graph_nodes": 26,
+      "graph_edges": 49,
+      "cross_session_recall_hits": 1,
+      "socket_cancel_ms": 265.15,
+      "cancel_under_30ms": false,
+      "summary_preview": "El proyecto ANM se ejecuta en una RTX 4060 de 8 GB con estética monocromática. En cada uno de los cuatro turnos (0 a 3), se confirma el mismo entorno de hardware y el mismo presupuesto de VRAM: 5300 MiB. No hay variacion"
+    },
+    "reflexive_tool_math": {
+      "used_reflexive_tool": true,
+      "sandbox_ok": true,
+      "sandbox_stdout": "1295305506",
+      "sandbox_ms": 74.2,
+      "exact_1295305506": true,
+      "no_hallucinated_1294802466": true,
+      "decode_tps": 46.71,
+      "confidence": "Alta",
+      "answer_preview": "El resultado exacto de multiplicar 3787443 por 342 es 1295305506."
+    }
+  }
+}

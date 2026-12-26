@@ -1,0 +1,15 @@
+{
+  "domain": "data",
+  "rank": 8,
+  "alpha": 16,
+  "trainable_params": 5046272,
+  "train_examples": 32,
+  "model_load_s": 25.91,
+  "train_time_s": 26.99,
+  "peak_vram_allocated_mib": 5786.3,
+  "peak_vram_reserved_mib": 6150.0,
+  "initial_loss": 0.4431,
+  "final_loss": 0.1315,
+  "gguf_path": "results\\phase6\\tmp_data_check.gguf",
+  "gguf_size_mib": 9.64
+}

@@ -1,0 +1,125 @@
+{
+  "adapter": "C:\\Users\\jhonz\\Desktop\\hipo\\models\\loras\\anm_roofline_orpo_v3_r16.gguf",
+  "vram_used_mib": 5310,
+  "composite_correct": "1/2",
+  "composite_pct": 50.0,
+  "systems_holdout_12_correct": "9/12",
+  "systems_holdout_12_pct": 75.0,
+  "decision": "REJECT_V3",
+  "composite_details": [
+    {
+      "expected": "27.22",
+      "predicted": "0.04",
+      "correct": false,
+      "tokens": 169,
+      "decode_tps": 46.89,
+      "cid": "COMP_1_csv_roofline"
+    },
+    {
+      "expected": "576",
+      "predicted": "576",
+      "correct": true,
+      "tokens": 134,
+      "decode_tps": 59.24,
+      "cid": "COMP_2_json_lru_cost"
+    }
+  ],
+  "holdout_details": [
+    {
+      "expected": "18.94",
+      "predicted": "18.94",
+      "correct": true,
+      "tokens": 114,
+      "decode_tps": 42.16,
+      "eid": "HO_S1_exact"
+    },
+    {
+      "expected": "16.21",
+      "predicted": "16.21",
+      "correct": true,
+      "tokens": 118,
+      "decode_tps": 87.69,
+      "eid": "HO_RF_01"
+    },
+    {
+      "expected": "9.20",
+      "predicted": "9.20",
+      "correct": true,
+      "tokens": 113,
+      "decode_tps": 77.55,
+      "eid": "HO_RF_02"
+    },
+    {
+      "expected": "16.71",
+      "predicted": "16.71",
+      "correct": true,
+      "tokens": 120,
+      "decode_tps": 92.75,
+      "eid": "HO_RF_03"
+    },
+    {
+      "expected": "4.47",
+      "predicted": "17.38",
+      "correct": false,
+      "tokens": 76,
+      "decode_tps": 55.95,
+      "eid": "HO_RF_04"
+    },
+    {
+      "expected": "5.53",
+      "predicted": "5.53",
+      "correct": true,
+      "tokens": 118,
+      "decode_tps": 86.72,
+      "eid": "HO_RF_05"
+    },
+    {
+      "expected": "0.805",
+      "predicted": "0.805",
+      "correct": true,
+      "tokens": 52,
+      "decode_tps": 40.88,
+      "eid": "HO_KV_01"
+    },
+    {
+      "expected": "4.295",
+      "predicted": "4.295",
+      "correct": true,
+      "tokens": 53,
+      "decode_tps": 92.97,
+      "eid": "HO_KV_02"
+    },
+    {
+      "expected": "5.01",
+      "predicted": "5.01",
+      "correct": true,
+      "tokens": 65,
+      "decode_tps": 52.0,
+      "eid": "HO_PC_01"
+    },
+    {
+      "expected": "2.43",
+      "predicted": "2.43",
+      "correct": true,
+      "tokens": 63,
+      "decode_tps": 72.19,
+      "eid": "HO_PC_02"
+    },
+    {
+      "expected": "13",
+      "predicted": "",
+      "correct": false,
+      "tokens": 119,
+      "decode_tps": 100.4,
+      "eid": "HO_S2_exact"
+    },
+    {
+      "expected": "13",
+      "predicted": "",
+      "correct": false,
+      "tokens": 119,
+      "decode_tps": 101.48,
+      "eid": "HO_LRU_02"
+    }
+  ]
+}

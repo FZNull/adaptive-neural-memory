@@ -1,0 +1,309 @@
+{
+  "phase11b_hybrid_pinning": [
+    {
+      "label": "30B_32K_all_dynamic_autosize",
+      "status": "ok",
+      "pre_free_vram_mib": 7153,
+      "pre_used_vram_mib": 804,
+      "effective_moe_cache_mib": 3893,
+      "vram_mib": 6682,
+      "free_vram_mib": 1284,
+      "pure_score": "6/6",
+      "pure_pct": 100.0,
+      "avg_tps": 19.68,
+      "code_avg_tps": 23.71,
+      "prose_avg_tps": 15.66,
+      "peak_tps": 25.66,
+      "total_wall_s": 59.2,
+      "draft_acc_pct": null,
+      "probes": [
+        {
+          "pid": "P1_lru_py",
+          "ok": true,
+          "tokens": 283,
+          "tps": 23.99,
+          "ttft_ms": 2166.6
+        },
+        {
+          "pid": "P2_dijkstra_py",
+          "ok": true,
+          "tokens": 350,
+          "tps": 25.66,
+          "ttft_ms": 1772.1
+        },
+        {
+          "pid": "P3_intervals_py",
+          "ok": true,
+          "tokens": 168,
+          "tps": 21.47,
+          "ttft_ms": 1634.6
+        },
+        {
+          "pid": "P4_es_ecuador",
+          "ok": true,
+          "tokens": 176,
+          "tps": 22.78,
+          "ttft_ms": 1835.4
+        },
+        {
+          "pid": "P5_es_math_div",
+          "ok": true,
+          "tokens": 15,
+          "tps": 9.66,
+          "ttft_ms": 1492.0
+        },
+        {
+          "pid": "P6_es_prec",
+          "ok": true,
+          "tokens": 97,
+          "tps": 14.55,
+          "ttft_ms": 1428.0
+        }
+      ]
+    },
+    {
+      "label": "30B_32K_hybrid_ncmoe42_pin6",
+      "status": "ok",
+      "pre_free_vram_mib": 7172,
+      "pre_used_vram_mib": 785,
+      "effective_moe_cache_mib": 2652,
+      "vram_mib": 6755,
+      "free_vram_mib": 1202,
+      "pure_score": "6/6",
+      "pure_pct": 100.0,
+      "avg_tps": 16.92,
+      "code_avg_tps": 20.78,
+      "prose_avg_tps": 13.06,
+      "peak_tps": 22.33,
+      "total_wall_s": 67.97,
+      "draft_acc_pct": null,
+      "probes": [
+        {
+          "pid": "P1_lru_py",
+          "ok": true,
+          "tokens": 283,
+          "tps": 21.27,
+          "ttft_ms": 2241.0
+        },
+        {
+          "pid": "P2_dijkstra_py",
+          "ok": true,
+          "tokens": 350,
+          "tps": 22.33,
+          "ttft_ms": 1916.0
+        },
+        {
+          "pid": "P3_intervals_py",
+          "ok": true,
+          "tokens": 168,
+          "tps": 18.74,
+          "ttft_ms": 1732.1
+        },
+        {
+          "pid": "P4_es_ecuador",
+          "ok": true,
+          "tokens": 176,
+          "tps": 19.44,
+          "ttft_ms": 1910.4
+        },
+        {
+          "pid": "P5_es_math_div",
+          "ok": true,
+          "tokens": 15,
+          "tps": 8.38,
+          "ttft_ms": 1677.8
+        },
+        {
+          "pid": "P6_es_prec",
+          "ok": true,
+          "tokens": 97,
+          "tps": 11.36,
+          "ttft_ms": 1571.2
+        }
+      ]
+    },
+    {
+      "label": "30B_32K_hybrid_ncmoe38_pin10",
+      "status": "ok",
+      "pre_free_vram_mib": 7173,
+      "pre_used_vram_mib": 784,
+      "effective_moe_cache_mib": 1813,
+      "vram_mib": 6759,
+      "free_vram_mib": 1198,
+      "pure_score": "6/6",
+      "pure_pct": 100.0,
+      "avg_tps": 13.37,
+      "code_avg_tps": 16.05,
+      "prose_avg_tps": 10.7,
+      "peak_tps": 17.09,
+      "total_wall_s": 84.47,
+      "draft_acc_pct": null,
+      "probes": [
+        {
+          "pid": "P1_lru_py",
+          "ok": true,
+          "tokens": 283,
+          "tps": 16.38,
+          "ttft_ms": 2470.5
+        },
+        {
+          "pid": "P2_dijkstra_py",
+          "ok": true,
+          "tokens": 350,
+          "tps": 17.09,
+          "ttft_ms": 2034.1
+        },
+        {
+          "pid": "P3_intervals_py",
+          "ok": true,
+          "tokens": 168,
+          "tps": 14.68,
+          "ttft_ms": 1895.0
+        },
+        {
+          "pid": "P4_es_ecuador",
+          "ok": true,
+          "tokens": 176,
+          "tps": 15.75,
+          "ttft_ms": 1931.0
+        },
+        {
+          "pid": "P5_es_math_div",
+          "ok": true,
+          "tokens": 15,
+          "tps": 7.31,
+          "ttft_ms": 1749.2
+        },
+        {
+          "pid": "P6_es_prec",
+          "ok": true,
+          "tokens": 97,
+          "tps": 9.03,
+          "ttft_ms": 1718.1
+        }
+      ]
+    },
+    {
+      "label": "30B_32K_bookend_ot_pin6",
+      "status": "ok",
+      "pre_free_vram_mib": 7167,
+      "pre_used_vram_mib": 790,
+      "effective_moe_cache_mib": 3100,
+      "vram_mib": 7214,
+      "free_vram_mib": 743,
+      "pure_score": "6/6",
+      "pure_pct": 100.0,
+      "avg_tps": 19.33,
+      "code_avg_tps": 24.27,
+      "prose_avg_tps": 14.38,
+      "peak_tps": 26.64,
+      "total_wall_s": 60.08,
+      "draft_acc_pct": null,
+      "probes": [
+        {
+          "pid": "P1_lru_py",
+          "ok": true,
+          "tokens": 283,
+          "tps": 25.22,
+          "ttft_ms": 2114.2
+        },
+        {
+          "pid": "P2_dijkstra_py",
+          "ok": true,
+          "tokens": 350,
+          "tps": 26.64,
+          "ttft_ms": 1760.0
+        },
+        {
+          "pid": "P3_intervals_py",
+          "ok": true,
+          "tokens": 168,
+          "tps": 20.96,
+          "ttft_ms": 1591.1
+        },
+        {
+          "pid": "P4_es_ecuador",
+          "ok": true,
+          "tokens": 176,
+          "tps": 21.05,
+          "ttft_ms": 1901.9
+        },
+        {
+          "pid": "P5_es_math_div",
+          "ok": true,
+          "tokens": 15,
+          "tps": 8.98,
+          "ttft_ms": 1554.0
+        },
+        {
+          "pid": "P6_es_prec",
+          "ok": true,
+          "tokens": 97,
+          "tps": 13.11,
+          "ttft_ms": 1712.1
+        }
+      ]
+    },
+    {
+      "label": "Coder30B_32K_autosize_DFlash_p055",
+      "status": "ok",
+      "pre_free_vram_mib": 7139,
+      "pre_used_vram_mib": 818,
+      "effective_moe_cache_mib": 3279,
+      "vram_mib": 6571,
+      "free_vram_mib": 1386,
+      "pure_score": "4/6",
+      "pure_pct": 66.7,
+      "avg_tps": 38.91,
+      "code_avg_tps": 37.18,
+      "prose_avg_tps": 40.63,
+      "peak_tps": 45.97,
+      "total_wall_s": 40.96,
+      "draft_acc_pct": 77.3,
+      "probes": [
+        {
+          "pid": "P1_lru_py",
+          "ok": true,
+          "tokens": 268,
+          "tps": 22.95,
+          "ttft_ms": 5238.9
+        },
+        {
+          "pid": "P2_dijkstra_py",
+          "ok": true,
+          "tokens": 452,
+          "tps": 45.97,
+          "ttft_ms": 1035.5
+        },
+        {
+          "pid": "P3_intervals_py",
+          "ok": false,
+          "tokens": 228,
+          "tps": 42.63,
+          "ttft_ms": 808.9
+        },
+        {
+          "pid": "P4_es_ecuador",
+          "ok": false,
+          "tokens": 132,
+          "tps": 40.27,
+          "ttft_ms": 775.1
+        },
+        {
+          "pid": "P5_es_math_div",
+          "ok": true,
+          "tokens": 19,
+          "tps": 40.3,
+          "ttft_ms": 504.1
+        },
+        {
+          "pid": "P6_es_prec",
+          "ok": true,
+          "tokens": 67,
+          "tps": 41.33,
+          "ttft_ms": 527.5
+        }
+      ]
+    }
+  ]
+}

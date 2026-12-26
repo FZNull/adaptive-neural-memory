@@ -1,0 +1,411 @@
+{
+  "model": "Qwen2.5-7B-Instruct-Q4_K_M.gguf",
+  "exp_2_1_roofline_validation": [
+    {
+      "config": "GPU_100pct_ngl99",
+      "n_gpu_layers": 99,
+      "startup_ms": 2829.1,
+      "vram_used_mib": 4980,
+      "prompt_tokens": 806,
+      "prompt_ms": 325.0,
+      "prefill_tps": 2480.07,
+      "decode_tokens": 64,
+      "decode_tps": 52.74
+    },
+    {
+      "config": "Split_71pct_GPU_ngl20",
+      "n_gpu_layers": 20,
+      "startup_ms": 2531.2,
+      "vram_used_mib": 3786,
+      "prompt_tokens": 806,
+      "prompt_ms": 769.0,
+      "prefill_tps": 1048.07,
+      "decode_tokens": 64,
+      "decode_tps": 12.26
+    },
+    {
+      "config": "Split_50pct_GPU_ngl14",
+      "n_gpu_layers": 14,
+      "startup_ms": 2535.8,
+      "vram_used_mib": 2992,
+      "prompt_tokens": 806,
+      "prompt_ms": 1048.2,
+      "prefill_tps": 768.93,
+      "decode_tokens": 24,
+      "decode_tps": 8.94
+    },
+    {
+      "config": "CPU_Only_ngl0",
+      "n_gpu_layers": 0,
+      "startup_ms": 2070.4,
+      "vram_used_mib": 732,
+      "prompt_tokens": 806,
+      "prompt_ms": 1700.6,
+      "prefill_tps": 473.95,
+      "decode_tokens": 24,
+      "decode_tps": 4.83
+    }
+  ],
+  "exp_2_2_kv_prefix_reuse": {
+    "turn1_cold": {
+      "prompt_tokens": 1300,
+      "cached_tokens": 0,
+      "prompt_ms": 500.79,
+      "decode_tps": 51.83
+    },
+    "turn2_specialist_switch_warm": {
+      "prompt_tokens": 15,
+      "cached_tokens": 1287,
+      "cache_hit_pct": 98.8,
+      "prompt_ms": 29.08,
+      "decode_tps": 52.63
+    },
+    "turn3_specialist_switch_warm": {
+      "prompt_tokens": 9,
+      "cached_tokens": 1287,
+      "cache_hit_pct": 99.3,
+      "prompt_ms": 23.83,
+      "decode_tps": 52.5
+    },
+    "prefill_latency_reduction_x": 17.22
+  },
+  "exp_2_2b_real_lora_hotswap": {
+    "adapters_loaded": 2,
+    "single_lora_file_mib": 19.26,
+    "vram_no_lora_mib": 4970,
+    "vram_with_2_loras_mib": 5010,
+    "vram_delta_2_loras_mib": 40,
+    "swap_to_code_ms": 0.69,
+    "swap_to_math_ms": 23.0,
+    "swap_to_base_ms": 0.69,
+    "base_decode_tps": 46.42,
+    "lora0_active_decode_tps": 50.95,
+    "lora1_active_decode_tps": 50.61
+  },
+  "exp_2_3_intelligence_benchmark": {
+    "summary": {
+      "total_problems": 12,
+      "baseline_correct": 0,
+      "baseline_accuracy_pct": 0.0,
+      "baseline_total_time_s": 101.22,
+      "baseline_avg_tps": 53.41,
+      "anm_v2_correct": 11,
+      "anm_v2_accuracy_pct": 91.7,
+      "anm_v2_total_time_s": 77.05,
+      "anm_v2_avg_tps": 53.19,
+      "anm_v2_escalations": 2,
+      "anm_v2_repaired_success": 1,
+      "star_candidates_collected": {
+        "code": 1,
+        "data": 2,
+        "general": 5,
+        "math": 3,
+        "systems": 1
+      }
+    },
+    "baseline_per_problem": [
+      {
+        "pid": "M1_prime_mod4",
+        "category": "math",
+        "expected": "741788",
+        "predicted": "1009, 1013, 1019, 1021, 1033, 1049, 1051, 1061, 1069, 1087, 1091, 1097, 1103, 1109, 1117, 1123, 1129, 1151, 1153, 1163, 1171, 1181, 1187, 1193, 1201, 1213, 1217, 1223, 1229, 1231, 1237, 1249, 1259, 1277, 1279, 1283, 1289, 1291, 1297, 1301, 1303, 1307, 1319, 1321, 1361, 1367, 1373, 1381, 1399, 1409,",
+        "correct": false,
+        "wall_ms": 9679.5,
+        "predicted_tokens": 512,
+        "decode_tps": 53.308107088580336
+      },
+      {
+        "pid": "M2_modexp",
+        "category": "math",
+        "expected": "9420",
+        "predicted": "Next, compute \\(7^{16} = 9936^2 = 98724096 \\mod 10007 = 98724096 - 9868 \\cdot 10007 = 98724096 - 98",
+        "correct": false,
+        "wall_ms": 9627.1,
+        "predicted_tokens": 512,
+        "decode_tps": 53.38617206206545
+      },
+      {
+        "pid": "M3_div_digitsum",
+        "category": "math",
+        "expected": "524",
+        "predicted": "### Step 2: Check if the digit",
+        "correct": false,
+        "wall_ms": 9646.7,
+        "predicted_tokens": 512,
+        "decode_tps": 53.260834671281636
+      },
+      {
+        "pid": "C1_balanced_parity",
+        "category": "code",
+        "expected": "18",
+        "predicted": "9",
+        "correct": false,
+        "wall_ms": 6345.3,
+        "predicted_tokens": 336,
+        "decode_tps": 53.46665843120524
+      },
+      {
+        "pid": "C2_coin_change_dp",
+        "category": "code",
+        "expected": "10",
+        "predicted": "- `dp[5] = 2`",
+        "correct": false,
+        "wall_ms": 9715.4,
+        "predicted_tokens": 512,
+        "decode_tps": 53.09931119490387
+      },
+      {
+        "pid": "C3_merge_intervals",
+        "category": "code",
+        "expected": "30",
+        "predicted": "25",
+        "correct": false,
+        "wall_ms": 9194.9,
+        "predicted_tokens": 489,
+        "decode_tps": 53.450550683060804
+      },
+      {
+        "pid": "D1_csv_latency",
+        "category": "data",
+        "expected": "280.0",
+        "predicted": "209.17",
+        "correct": false,
+        "wall_ms": 4806.0,
+        "predicted_tokens": 252,
+        "decode_tps": 53.5403389124784
+      },
+      {
+        "pid": "D2_json_revenue",
+        "category": "data",
+        "expected": "1679.80",
+        "predicted": "1658.16",
+        "correct": false,
+        "wall_ms": 6511.6,
+        "predicted_tokens": 342,
+        "decode_tps": 53.39746457563657
+      },
+      {
+        "pid": "D3_pearson_corr",
+        "category": "data",
+        "expected": "0.9825",
+        "predicted": "5. \\( \\sum y^2 = 15^2 + 21^2 + 19^2 + 29",
+        "correct": false,
+        "wall_ms": 9646.0,
+        "predicted_tokens": 512,
+        "decode_tps": 53.563604421775125
+      },
+      {
+        "pid": "S1_roofline_math",
+        "category": "systems",
+        "expected": "18.94",
+        "predicted": "\\[ \\text{Throughput from VRAM} = \\frac{1.05 \\times 10^9 \\times 4.5}{210 \\times 10^9} = \\frac{4.725 \\times 10^9}{210 \\times 10^9} = 0.0225 \\",
+        "correct": false,
+        "wall_ms": 9664.1,
+        "predicted_tokens": 512,
+        "decode_tps": 53.37700428823123
+      },
+      {
+        "pid": "S2_lru_misses",
+        "category": "systems",
+        "expected": "13",
+        "predicted": "9",
+        "correct": false,
+        "wall_ms": 6723.9,
+        "predicted_tokens": 358,
+        "decode_tps": 53.63826713239307
+      },
+      {
+        "pid": "S3_dijkstra_graph",
+        "category": "systems",
+        "expected": "15",
+        "predicted": "- Total: 4 +",
+        "correct": false,
+        "wall_ms": 9657.6,
+        "predicted_tokens": 512,
+        "decode_tps": 53.48859190915439
+      }
+    ],
+    "anm_v2_per_problem": [
+      {
+        "pid": "M1_prime_mod4",
+        "category": "math",
+        "routed_domain": "math",
+        "expected": "741788",
+        "predicted": "741788",
+        "correct": true,
+        "attempts": 3,
+        "escalated": true,
+        "oracle_ok": true,
+        "wall_ms": 12242.4,
+        "cached_tokens": 964,
+        "predicted_tokens": 630,
+        "decode_tps": 53.1
+      },
+      {
+        "pid": "M2_modexp",
+        "category": "math",
+        "routed_domain": "general",
+        "expected": "9420",
+        "predicted": "9420",
+        "correct": true,
+        "attempts": 1,
+        "escalated": false,
+        "oracle_ok": true,
+        "wall_ms": 2104.5,
+        "cached_tokens": 39,
+        "predicted_tokens": 105,
+        "decode_tps": 53.3
+      },
+      {
+        "pid": "M3_div_digitsum",
+        "category": "math",
+        "routed_domain": "math",
+        "expected": "524",
+        "predicted": "524",
+        "correct": true,
+        "attempts": 1,
+        "escalated": false,
+        "oracle_ok": true,
+        "wall_ms": 3850.9,
+        "cached_tokens": 39,
+        "predicted_tokens": 196,
+        "decode_tps": 53.26
+      },
+      {
+        "pid": "C1_balanced_parity",
+        "category": "code",
+        "routed_domain": "code",
+        "expected": "18",
+        "predicted": "18",
+        "correct": true,
+        "attempts": 1,
+        "escalated": false,
+        "oracle_ok": true,
+        "wall_ms": 3867.1,
+        "cached_tokens": 39,
+        "predicted_tokens": 195,
+        "decode_tps": 53.32
+      },
+      {
+        "pid": "C2_coin_change_dp",
+        "category": "code",
+        "routed_domain": "math",
+        "expected": "10",
+        "predicted": "10",
+        "correct": true,
+        "attempts": 1,
+        "escalated": false,
+        "oracle_ok": true,
+        "wall_ms": 4379.5,
+        "cached_tokens": 127,
+        "predicted_tokens": 220,
+        "decode_tps": 51.95
+      },
+      {
+        "pid": "C3_merge_intervals",
+        "category": "code",
+        "routed_domain": "general",
+        "expected": "30",
+        "predicted": "30",
+        "correct": true,
+        "attempts": 1,
+        "escalated": false,
+        "oracle_ok": true,
+        "wall_ms": 3891.7,
+        "cached_tokens": 88,
+        "predicted_tokens": 199,
+        "decode_tps": 53.36
+      },
+      {
+        "pid": "D1_csv_latency",
+        "category": "data",
+        "routed_domain": "data",
+        "expected": "280.0",
+        "predicted": "280.0",
+        "correct": true,
+        "attempts": 1,
+        "escalated": false,
+        "oracle_ok": true,
+        "wall_ms": 4738.2,
+        "cached_tokens": 0,
+        "predicted_tokens": 240,
+        "decode_tps": 53.46
+      },
+      {
+        "pid": "D2_json_revenue",
+        "category": "data",
+        "routed_domain": "data",
+        "expected": "1679.80",
+        "predicted": "1679.8",
+        "correct": true,
+        "attempts": 1,
+        "escalated": false,
+        "oracle_ok": true,
+        "wall_ms": 5416.1,
+        "cached_tokens": 0,
+        "predicted_tokens": 272,
+        "decode_tps": 53.2
+      },
+      {
+        "pid": "D3_pearson_corr",
+        "category": "data",
+        "routed_domain": "general",
+        "expected": "0.9825",
+        "predicted": "0.9825",
+        "correct": true,
+        "attempts": 1,
+        "escalated": false,
+        "oracle_ok": true,
+        "wall_ms": 2527.8,
+        "cached_tokens": 39,
+        "predicted_tokens": 118,
+        "decode_tps": 53.3
+      },
+      {
+        "pid": "S1_roofline_math",
+        "category": "systems",
+        "routed_domain": "systems",
+        "expected": "18.94",
+        "predicted": "7824998.4",
+        "correct": false,
+        "attempts": 2,
+        "escalated": true,
+        "oracle_ok": true,
+        "wall_ms": 18502.7,
+        "cached_tokens": 384,
+        "predicted_tokens": 963,
+        "decode_tps": 53.22
+      },
+      {
+        "pid": "S2_lru_misses",
+        "category": "systems",
+        "routed_domain": "general",
+        "expected": "13",
+        "predicted": "13",
+        "correct": true,
+        "attempts": 1,
+        "escalated": false,
+        "oracle_ok": true,
+        "wall_ms": 8249.6,
+        "cached_tokens": 39,
+        "predicted_tokens": 431,
+        "decode_tps": 53.36
+      },
+      {
+        "pid": "S3_dijkstra_graph",
+        "category": "systems",
+        "routed_domain": "general",
+        "expected": "15",
+        "predicted": "15",
+        "correct": true,
+        "attempts": 1,
+        "escalated": false,
+        "oracle_ok": true,
+        "wall_ms": 7275.5,
+        "cached_tokens": 39,
+        "predicted_tokens": 379,
+        "decode_tps": 53.47
+      }
+    ]
+  }
+}
