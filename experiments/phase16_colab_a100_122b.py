@@ -265,7 +265,7 @@ def run_server_suite(
     try:
         t0 = time.perf_counter()
         proc = subprocess.Popen(cmd, stdout=log_f, stderr=subprocess.STDOUT, env=env, text=True)
-        deadline = time.perf_counter() + 300.0
+        deadline = time.perf_counter() + 600.0
         while time.perf_counter() < deadline:
             if proc.poll() is not None:
                 log_f.flush()
@@ -394,7 +394,7 @@ def run_kld_suite(anm_repo: Path, anm_bin: Path, model_path: Path, cache_mib: in
     ppl_bin = anm_bin / "llama-perplexity"
     base_cmd = [
         str(ppl_bin), "-m", str(model_path), "-f", str(corpus),
-        "-ngl", "99", "--cpu-moe", "--moe-cache-mib", str(cache_mib), "--moe-cache-cpu-share", "0",
+        "-ngl", "99", "--cpu-moe", "--moe-cache-mib", str(cache_mib), "--moe-cache-cpu-share", "0", "--load-mode", "mmap",
         "-c", "512", "-ub", "512", "-t", str(threads), "-fa", "on", "-ctk", "q4_0", "-ctv", "q4_0", "--chunks", "6",
     ]
     out_list: list[dict[str, Any]] = []
@@ -448,15 +448,31 @@ def main() -> None:
     cache_mib = max(12000, min(28000, free_mib - 11500))
     doc_24k, needle = build_24k_doc(anm_repo)
 
-    results: dict[str, Any] = {
-        "ts": time.time(),
-        "hardware": hw,
-        "model_tag": model_tag,
-        "cache_mib": cache_mib,
-        "stock_runs": [],
-        "anm_runs": [],
-        "kld_runs": [],
-    }
+    if OUT_JSON.exists():
+        results = json.loads(OUT_JSON.read_text(encoding="utf-8"))
+        results.setdefault("stock_runs", [])
+        results.setdefault("anm_runs", [])
+        results.setdefault("kld_runs", [])
+        results["hardware"] = hw
+        results["cache_mib"] = cache_mib
+    else:
+        results = {
+            "ts": time.time(),
+            "hardware": hw,
+            "model_tag": model_tag,
+            "cache_mib": cache_mib,
+            "stock_runs": [],
+            "anm_runs": [],
+            "kld_runs": [],
+        }
+
+    def _has_ok(bucket: str, lbl: str) -> bool:
+        return any(x.get("label") == lbl and x.get("avg_tps") is not None for x in results[bucket])
+
+    def _upsert(bucket: str, rec: dict[str, Any]) -> None:
+        results[bucket] = [x for x in results[bucket] if x.get("label") != rec.get("label")]
+        results[bucket].append(rec)
+        _save()
 
     def _save() -> None:
         OUT_JSON.write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -464,73 +480,44 @@ def main() -> None:
     # ---- PART 1: UNMODIFIED STOCK llama.cpp FIRST (as requested!) ----
     print(f"\n=== PART 1: UNMODIFIED STOCK llama.cpp ({model_tag}, cache_mib={cache_mib}) ===", flush=True)
     stock_srv = stock_bin / "llama-server"
-    results["stock_runs"].append(
-        run_server_suite("Stock_CpuMoe_NoCache_Top8", stock_srv, model_path, ["--cpu-moe", "--moe-cache-mib", "0"], threads=threads, warmup=False)
-    )
-    _save()
-    results["stock_runs"].append(
-        run_server_suite("Stock_MoeCacheFit_Top8", stock_srv, model_path, ["--moe-cache-fit"], threads=threads, do_24k=True, doc_24k=doc_24k, needle=needle, warmup=False)
-    )
-    _save()
-    results["stock_runs"].append(
-        run_server_suite(
-            "Stock_FixedCache_Top8_InGraph1",
-            stock_srv,
-            model_path,
-            ["--cpu-moe", "--moe-cache-mib", str(cache_mib), "--moe-cache-cpu-share", "0"],
-            threads=threads,
-        )
-    )
-    _save()
-    results["stock_runs"].append(
-        run_server_suite(
-            "Stock_FixedCache_Top8_HostPath",
-            stock_srv,
-            model_path,
-            ["--cpu-moe", "--moe-cache-mib", str(cache_mib), "--moe-cache-cpu-share", "0"],
-            extra_env={"LLAMA_MOE_CACHE_IN_GRAPH": "0"},
-            threads=threads,
-        )
-    )
-    _save()
+    fixed_args = ["--cpu-moe", "--moe-cache-mib", str(cache_mib), "--moe-cache-cpu-share", "0", "--load-mode", "mmap"]
+
+    if not _has_ok("stock_runs", "Stock_CpuMoe_NoCache_Top8"):
+        _upsert("stock_runs", run_server_suite("Stock_CpuMoe_NoCache_Top8", stock_srv, model_path, ["--cpu-moe", "--moe-cache-mib", "0", "--load-mode", "mmap"], threads=threads, warmup=False))
+    if not _has_ok("stock_runs", "Stock_MoeCacheFit_Top8"):
+        _upsert("stock_runs", run_server_suite("Stock_MoeCacheFit_Top8", stock_srv, model_path, ["--moe-cache-fit", "--load-mode", "mmap"], threads=threads, do_24k=True, doc_24k=doc_24k, needle=needle, warmup=False))
+    if not _has_ok("stock_runs", "Stock_FixedCache_Top8_InGraph1"):
+        _upsert("stock_runs", run_server_suite("Stock_FixedCache_Top8_InGraph1", stock_srv, model_path, fixed_args, threads=threads))
+    if not _has_ok("stock_runs", "Stock_FixedCache_Top8_HostPath"):
+        _upsert("stock_runs", run_server_suite("Stock_FixedCache_Top8_HostPath", stock_srv, model_path, fixed_args, extra_env={"LLAMA_MOE_CACHE_IN_GRAPH": "0"}, threads=threads))
 
     # ---- PART 2: PATCHED ANM-v9 C++ ENGINE ----
     print(f"\n=== PART 2: ANM-v9 PATCHED C++ ENGINE ({model_tag}, cache_mib={cache_mib}) ===", flush=True)
     anm_srv = anm_bin / "llama-server"
-    fixed_args = ["--cpu-moe", "--moe-cache-mib", str(cache_mib), "--moe-cache-cpu-share", "0"]
     for cmw, run_24 in (("0.06", False), ("0.08", False), ("0.10", True)):
-        results["anm_runs"].append(
+        lbl = f"ANM_ColdSkip_{cmw}"
+        if not _has_ok("anm_runs", lbl):
+            _upsert("anm_runs", run_server_suite(lbl, anm_srv, model_path, fixed_args, extra_env={"ANM_COLD_MIN_W": cmw}, threads=threads, do_24k=run_24, doc_24k=doc_24k, needle=needle))
+    if not _has_ok("anm_runs", "ANM_Static_Top6_HostPath"):
+        _upsert(
+            "anm_runs",
             run_server_suite(
-                f"ANM_ColdSkip_{cmw}",
+                "ANM_Static_Top6_HostPath",
                 anm_srv,
                 model_path,
-                fixed_args,
-                extra_env={"ANM_COLD_MIN_W": cmw},
+                fixed_args + ["--override-kv", "qwen35moe.expert_used_count=int:6"],
+                extra_env={"LLAMA_MOE_CACHE_IN_GRAPH": "0"},
                 threads=threads,
-                do_24k=run_24,
+                do_24k=True,
                 doc_24k=doc_24k,
                 needle=needle,
-            )
+            ),
         )
-        _save()
-    results["anm_runs"].append(
-        run_server_suite(
-            "ANM_Static_Top6_HostPath",
-            anm_srv,
-            model_path,
-            fixed_args + ["--override-kv", "qwen35moe.expert_used_count=int:6"],
-            extra_env={"LLAMA_MOE_CACHE_IN_GRAPH": "0"},
-            threads=threads,
-            do_24k=True,
-            doc_24k=doc_24k,
-            needle=needle,
-        )
-    )
-    _save()
 
     # ---- PART 3: EXACT REAL KLD ON 122B ----
-    results["kld_runs"] = run_kld_suite(anm_repo, anm_bin, model_path, cache_mib, threads)
-    _save()
+    if not results["kld_runs"]:
+        results["kld_runs"] = run_kld_suite(anm_repo, anm_bin, model_path, cache_mib, threads)
+        _save()
 
     print("\n" + "=" * 78)
     print(f"FINAL SUMMARY — {model_tag} on {hw.get('gpu_csv')}")
