@@ -553,6 +553,43 @@ class TestPhase2Helpers(unittest.TestCase):
                 self.assertGreater(im.width, 600)
                 self.assertGreater(im.height, 200)
 
+    def test_phase15_cpp_patch_env_and_binary_resolution(self) -> None:
+        from anm.core.backend import UniversalEngine, resolve_llama_server_bin
+        from anm.core.registry import ModelProfile
+
+        root = Path(__file__).resolve().parent.parent
+        # Reproducible ANM-v9 C++ patch must exist and contain all 3 hooks
+        patch_txt = (root / "patches" / "anm_v9_idea2_llama_cpp.patch").read_text(encoding="utf-8")
+        for token in ("ANM_TOPK_MIN_W", "ANM_COLD_MIN_W", "ANM_P1_TOPK", "ANM_P1_BOOKEND"):
+            self.assertIn(token, patch_txt)
+
+        # Subprocess env injection must NOT mutate process env and must honor explicit overrides
+        prof = ModelProfile(
+            model_id="t_nested",
+            display_name="Test Nested",
+            family="qwen3_moe",
+            arch_kind="sparse_moe",
+            model_path=root / "README.md",
+            moe_cache_in_graph=False,
+            anm_cold_min_w=0.10,
+            anm_p1_topk=3,
+            anm_p1_bookend=8,
+        )
+        eng = UniversalEngine(resolve_llama_server_bin(root), prof)
+        env_default = eng.build_subprocess_env(base_env={})
+        self.assertEqual(env_default["LLAMA_MOE_CACHE_IN_GRAPH"], "0")
+        self.assertEqual(env_default["ANM_COLD_MIN_W"], "0.1000")
+        self.assertEqual(env_default["ANM_P1_TOPK"], "3")
+        self.assertEqual(env_default["ANM_P1_BOOKEND"], "8")
+        env_override = eng.build_subprocess_env(base_env={"LLAMA_MOE_CACHE_IN_GRAPH": "1", "ANM_P1_TOPK": "0"})
+        self.assertEqual(env_override["LLAMA_MOE_CACHE_IN_GRAPH"], "1")
+        self.assertEqual(env_override["ANM_P1_TOPK"], "0")
+
+        # Binary resolver must fall back to stock path when patched build does not exist
+        with tempfile.TemporaryDirectory() as td:
+            fake_root = Path(td)
+            self.assertEqual(resolve_llama_server_bin(fake_root), fake_root / "bin" / "llama-cpp" / "llama-server.exe")
+
 
 if __name__ == "__main__":
     unittest.main()

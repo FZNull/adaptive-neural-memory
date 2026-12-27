@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import os
 import secrets
 import socket
 import subprocess
@@ -99,6 +100,17 @@ def query_vram_mib() -> int:
     return query_vram_status()[0]
 
 
+def resolve_llama_server_bin(root: Path) -> Path:
+    """Prefer explicit env override, then local patched ANM-v9 build, else stock `bin/llama-cpp`."""
+    override = os.environ.get("ANM_LLAMA_SERVER_BIN")
+    if override and Path(override).exists():
+        return Path(override)
+    patched = root / "_llama_src" / "build" / "bin" / "llama-server.exe"
+    if patched.exists():
+        return patched
+    return root / "bin" / "llama-cpp" / "llama-server.exe"
+
+
 @dataclass
 class StreamResult:
     text: str
@@ -152,6 +164,20 @@ class UniversalEngine:
         self.warmup_ms: float = 0.0
         self.vram_used_mib: int = 0
         self.effective_moe_cache_mib: Optional[int] = None
+
+    def build_subprocess_env(self, base_env: Optional[dict[str, str]] = None) -> dict[str, str]:
+        """Build child-process env with Phase 15 ANM-v9 tuning flags without mutating `os.environ`."""
+        env = dict(os.environ if base_env is None else base_env)
+        p = self.profile
+        if p.moe_cache_in_graph is not None and "LLAMA_MOE_CACHE_IN_GRAPH" not in env:
+            env["LLAMA_MOE_CACHE_IN_GRAPH"] = "1" if p.moe_cache_in_graph else "0"
+        if p.anm_cold_min_w is not None and "ANM_COLD_MIN_W" not in env:
+            env["ANM_COLD_MIN_W"] = f"{p.anm_cold_min_w:.4f}"
+        if p.anm_p1_topk is not None and "ANM_P1_TOPK" not in env:
+            env["ANM_P1_TOPK"] = str(p.anm_p1_topk)
+        if p.anm_p1_bookend is not None and "ANM_P1_BOOKEND" not in env:
+            env["ANM_P1_BOOKEND"] = str(p.anm_p1_bookend)
+        return env
 
     def _compute_safe_moe_cache_mib(self) -> Optional[int]:
         """Dynamically clamp `moe_cache_mib` to live free VRAM when `auto_size_vram=True`."""
@@ -250,7 +276,13 @@ class UniversalEngine:
         self._log_path = Path(tmp.name)
 
         t0 = time.perf_counter()
-        self._proc = subprocess.Popen(cmd, stdout=self._log_file, stderr=subprocess.STDOUT, text=True)
+        self._proc = subprocess.Popen(
+            cmd,
+            stdout=self._log_file,
+            stderr=subprocess.STDOUT,
+            text=True,
+            env=self.build_subprocess_env(),
+        )
 
         deadline = time.perf_counter() + timeout_s
         while time.perf_counter() < deadline:

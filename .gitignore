@@ -1,6 +1,8 @@
 # Local model weights & prebuilt llama.cpp binaries (too large for GitHub)
 models/
 bin/
+_llama_src/
+*.logits
 
 # Python caches & virtual environments
 __pycache__/
@@ -17,6 +19,8 @@ dist/
 *.anm
 *.sqlite
 *.sqlite-journal
+*.sqlite-shm
+*.sqlite-wal
 *.db
 *.part
 results/shards/

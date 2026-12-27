@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 from typing import Any, Generator, Optional
 
-from anm.core.backend import CancelHandle, StreamResult, UniversalEngine, query_vram_mib
+from anm.core.backend import CancelHandle, StreamResult, UniversalEngine, resolve_llama_server_bin, query_vram_mib
 from anm.core.memory import ConversationMemory, IdleConsolidator
 from anm.core.registry import ModelProfile, apply_ctx_mode, discover_models
 from anm.core.router import RouteDecision, route_prompt
@@ -89,7 +89,7 @@ class UniversalAgent:
         ctx_mode: str = "32k",
     ) -> None:
         self.root = root
-        self.server_bin = root / "bin" / "llama-cpp" / "llama-server.exe"
+        self.server_bin = resolve_llama_server_bin(root)
         self.kv_disk_dir = root / "results" / "anm_v8_kv_disk"
         self.telemetry_path = root / "results" / "live_v8_telemetry.jsonl"
         self.telemetry_path.parent.mkdir(parents=True, exist_ok=True)

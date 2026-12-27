@@ -1,6 +1,6 @@
-# ANM — Adaptive Neural Memory (v8.3 Pure Hardened + ANM-v9 Research)
+# ANM — Adaptive Neural Memory (v8.3 Pure Hardened + ANM-v9 Real C++ `llama.cpp`)
 
-Investigación aplicada e ingeniería de sistemas para ejecutar **modelos de lenguaje que superan la VRAM disponible (`10.6–18.6 GB` en una GPU doméstica de `8 GB`)** con **100 % pureza neuronal**, seguridad local endurecida (Windows Job Object fail-closed, cero CORS `*`, memoria SQLite FTS5/BM25 sin pérdida), contexto real de **`32K`** (medido a **24K tokens llenos** contra el baseline justo `--moe-cache-fit`) y el diseño arquitectónico **ANM-v9** (`SRAC` + `Router Water-Filling` sobre planos residuales anidados).
+Investigación aplicada e ingeniería de sistemas para ejecutar **modelos de lenguaje que superan la VRAM disponible (`10.1–18.96 GB` en una GPU doméstica de `8 GB`)** con **100 % pureza neuronal**, seguridad local endurecida (Windows Job Object fail-closed, cero CORS `*`, memoria SQLite FTS5/BM25 sin pérdida), contexto real de **`32K`** (medido a **24.3K tokens llenos**), y nuestro **parche C++ real `ANM-v9 Idea 2` sobre `llama.cpp`** (`patches/anm_v9_idea2_llama_cpp.patch`): *Cache-Aware Cold-Miss Skip* (`2.32×` en 3-niveles `18.6 GB Q4_K_M`, `1.70×` en `12.9 GB IQ3_XXS`), poda sin renormalización (`2.45×–4.95×` menos KLD que `Top-6`) y **Planos de Bits Residuales Anidados de Copia Única (`Base UD-IQ2_M + P1 q2_K`)** que aplastan a `IQ3_XXS` (`-20.7%` KLD) afinando solo `Top-3` de `8` expertos (`97.9%` del techo `Top-8`).
 
 ---
 
@@ -17,7 +17,13 @@ Investigación aplicada e ingeniería de sistemas para ejecutar **modelos de len
 
 > Todas las gráficas se generan automáticamente con `python -m anm scorecard` desde los archivos JSON crudos en `results/`.
 
-### 0. Fase 14 — Baseline Justo (`--moe-cache-fit`) vs ANM @ `24K` Tokens Llenos + KLD Real
+### 0A. Fase 15A — Parche C++ Real `ANM-v9` Cache-Aware Cold-Miss Skip (`10.1` a `18.6 GB` + `24.3K` Lleno)
+![ANM Phase 15A C++ ColdSkip 4-Tiers Scorecard](results/scorecards/anm_phase15_coldskip_4tiers_scorecard.png)
+
+### 0B. Fase 15B — Planos de Bits Residuales Anidados (`Base UD-IQ2_M + P1 q2_K`, `723` Tensores Reales)
+![ANM Phase 15B Single-Copy Nested Bit-Planes Scorecard](results/scorecards/anm_phase15_nested_bitplanes_scorecard.png)
+
+### 1. Fase 14 — Baseline Justo (`--moe-cache-fit`) vs ANM @ `24K` Tokens Llenos + KLD Real
 ![ANM Phase 14 Fair 24K Filled and KLD Scorecard](results/scorecards/anm_phase14_fair_25k_and_kld_scorecard.png)
 
 ### 1. Original en tu PC (Sin ANM) vs ANM con Contexto Real `32K`
@@ -34,9 +40,13 @@ Investigación aplicada e ingeniería de sistemas para ejecutar **modelos de len
 
 ---
 
-## Hallazgos Científicos y de Ingeniería Principales (Fases 1–14)
+## Hallazgos Científicos y de Ingeniería Principales (Fases 1–15)
 
-1. **Fase 14 — `Qwen3.5-35B-A3B` (35B Híbrido Gated-DeltaNet + MoE) rompe el muro de `24K` tokens llenos:** corre a **`50.96 tok/s` a 23,414 tokens reales llenos** (`66.14` pre / `56.50 tok/s` post-24K corto, prefill 24K en `32.54 s`, `0.0` páginas/s NVMe, aguja `100 %`), superando por **`2.39×`** al baseline justo `Qwen3-30B --moe-cache-fit` (`21.35 tok/s` @ 24K) y frente a `Qwen3.5-35B --moe-cache-fit` Top-8 (`39.12 tok/s`, `72.54 s`) logra **`1.09×` decode / `2.06×` prefill** a igual Top-8 y **`1.30×` decode / `2.23×` prefill** en Top-6 (`Mean KLD = 0.0603` nats, `89.27 %` Top-1).
+1. **Fase 15 — `ANM-v9 Idea 2` implementado y verificado en C++ real dentro de `llama.cpp` ([`patches/anm_v9_idea2_llama_cpp.patch`](patches/anm_v9_idea2_llama_cpp.patch)):**
+   - **Planos Residuales Anidados (`Base UD-IQ2_M + P1 q2_K`, GGUF real de `723` tensores):** refinar solo **`Top-3` de `8`** expertos baja el KLD real contra `Q4_K_M` de **`0.1155 → 0.0724` nats (`-37.3%`)**, aplastando a `IQ3_XXS` (`0.0913` nats, **`-20.7%` KLD**, `87.26%` vs `86.21%` Top-1) y capturando el **`97.9%`** del techo `Top-8` (`0.0715` nats). En modo **Bookend-16L** (`L0–7, L40–47`), empata a `IQ3_XXS` (`PPL 8.318` vs `8.312`) corriendo a **`37.96–42.75 tok/s`** en vivo (más rápido que `IQ3_XXS` stock `34.68 tok/s`).
+   - **Cache-Aware Cold-Miss Skip (`ANM_COLD_MIN_W=0.10`, 1 sola sincronización D2H):** en **`Q4_K_M 18.6 GB` (3-niveles NVMe)** logra **`12.98 tok/s` (pico `16.17`) — `2.32×` sobre Stock `Top-8` (`5.59`) y `+43.3%` sobre `Top-6` estático (`9.06`)** descartando la **mitad** de activaciones (`12.5%` vs `25.0%`). En **`IQ3_XXS 12.9 GB`** logra **`58.89 tok/s` (`1.70×` sobre Stock `Top-8`)**, superando también a `Top-6` (`56.79`) con **3.6× menos** descartes (`7.0%` vs `25.0%`).
+   - **Poda sin renormalizar (`ANM_TOPK_MIN_W`) + ruta gratuita `LLAMA_MOE_CACHE_IN_GRAPH=0`:** `2.45×–4.95×` menos KLD que `Top-6` estático (`0.0408` en `Qwen3-30B`, `0.0144` en `Qwen3.5-35B`) y **`+19.4%` a `+46.0%`** de velocidad gratis con `0%` pérdida de calidad en Windows/WDDM.
+2. **Fase 14 — `Qwen3.5-35B-A3B` (35B Híbrido Gated-DeltaNet + MoE) rompe el muro de `24K` tokens llenos:** corre a **`50.96 tok/s` a 23,414 tokens reales llenos** (`66.14` pre / `56.50 tok/s` post-24K corto, prefill 24K en `32.54 s`, `0.0` páginas/s NVMe, aguja `100 %`), superando por **`2.39×`** al baseline justo `Qwen3-30B --moe-cache-fit` (`21.35 tok/s` @ 24K) y frente a `Qwen3.5-35B --moe-cache-fit` Top-8 (`39.12 tok/s`, `72.54 s`) logra **`1.09×` decode / `2.06×` prefill** a igual Top-8 y **`1.30×` decode / `2.23×` prefill** en Top-6 (`Mean KLD = 0.0603` nats, `89.27 %` Top-1).
 2. **Prefill `3.3×` más rápido (`-ub 2048`) y diagnóstico a 24K:** subir `-ub 256 → 2048` en `Qwen3-30B` baja el prefill de 24K de `82.75 s → 24.93 s` (`967.9 tok/s`) con decode corto posterior de `70.17 tok/s`, confirmando que la caída a `25 tok/s` en atención completa de 48 capas proviene principalmente del coste KV en decode.
 3. **Núcleo endurecido `ANM-v8.3` (auditoría adversarial conjunta con Claude Opus `xhigh`):** cerrados los escapes del sandbox (`functools.wraps`, `match str(format=f)`, Windows Job Object fail-closed `512 MiB` / `1` proceso activo, proceso fresco por ejecución en `2.07 ms`), cerrados CSRF/DNS-rebinding y la puerta trasera de `llama-server` (`--api-key` + `--no-slots` → `401`), y memoria WAL SQLite FTS5/BM25 + hechos versionados con `96.48 %` de KV cache hit en Turno 2.
 4. **Diseño `ANM-v9` calibrado en silicio y tensores reales `Q4_K_M` (`anm/v9_prototype.py`):** contención DDR4 single-channel medida (`19.97 → 16.52 GB/s` bajo H2D `6.66 GB/s`), `cuStreamWaitValue32` confirmado nativamente en WDDM (`26.8 µs` round-trip) como base de **SRAC** (KLD pendiente de parche C++), NVMe sin buffer `QD=4` a **`2.29 GB/s` (`2.12×` vs `QD=1`)**, ortogonalidad real de expertos `Qwen3-30B` (`mean |cos| = 0.0289`, podar sin renormalizar vence por `13.5 %`), y **Router Water-Filling sobre planos residuales anidados (`Base + P1`, 3.0 bpw/plano @ g=32)** bajando el error MoE **`-31.1 %`** al mismo presupuesto exacto de bytes (`24.0` bpw-sum).
@@ -57,10 +67,10 @@ python -m anm vram
 # Levantar interfaz web monocromática endurecida SSE + API OpenAI (/v1/* con Bearer key)
 python -m anm serve --model qwen35_35b_moe --ctx 32k --port 8765
 
-# Regenerar las 5 tarjetas PNG de control de calidad desde results/
+# Regenerar las 7 tarjetas PNG de control de calidad desde results/
 python -m anm scorecard
 
-# Ejecutar suite completa de pruebas unitarias y de seguridad (16 tests)
+# Ejecutar suite completa de pruebas unitarias y de seguridad
 python -m unittest discover -s tests -v
 ```
 
@@ -85,6 +95,8 @@ python -m unittest discover -s tests -v
 | **Fase 11A** | `DFlash p-min=0.55` (`77.3%` acc), `q4_0` vs `iq4_nl`, Tool REPL, Scorecards | [FASE11A_SPEC_GATE_GRAFO_Y_SCORECARDS.md](docs/FASE11A_SPEC_GATE_GRAFO_Y_SCORECARDS.md) | [results/phase11/](results/phase11/phase11a_results.json) |
 | **Fases 11B–13** | Stock PC vs `32K`, Acantilado `4.1 GiB`, 3-Niveles `18.6 GB` NVMe y Empaquetado | [FASE11B_12_13_PINNING_3NIVELES_Y_EMPAQUETADO.md](docs/FASE11B_12_13_PINNING_3NIVELES_Y_EMPAQUETADO.md) | [phase11b_context_and_stock.json](results/phase11/phase11b_context_and_stock.json) · [phase12_three_tier_nvme.json](results/phase12/phase12_three_tier_nvme.json) |
 | **Fase 14** | Hardening `ANM-v8.3`, Baseline Justo `--moe-cache-fit` @ 24K, KLD Real y Arquitectura `ANM-v9` (`SRAC + Water-Filling`) | [FASE14_HARDENING_BENCHMARKS_Y_ANM_V9.md](docs/FASE14_HARDENING_BENCHMARKS_Y_ANM_V9.md) | [exp1_ubatch_and_hybrid.json](results/phase14/exp1_ubatch_and_hybrid.json) · [exp2_kld_real.json](results/phase14/exp2_kld_real.json) · [exp3_pase_c_and_anm_v9_gates.json](results/phase14/exp3_pase_c_and_anm_v9_gates.json) |
+| **Fase 15** | **Parche C++ Real `ANM-v9 Idea 2` en `llama.cpp`:** Cold-Miss Skip (`2.32×` en `18.6 GB` 3-Tier), Poda sin Renorm (`2.45–4.95×` KLD) y GGUF Anidado `Base+P1` (`-20.7%` KLD vs `IQ3_XXS`) | [FASE15_ANM_V9_IDEA2_CPP_REAL.md](docs/FASE15_ANM_V9_IDEA2_CPP_REAL.md) | [exp15_1_all48_native_bitplanes.json](results/phase15/exp15_1_all48_native_bitplanes.json) · [exp15_2a_cold_skip_and_minw_kld.json](results/phase15/exp15_2a_cold_skip_and_minw_kld.json) · [exp15_2b_nested_p1_and_3tier_coldskip.json](results/phase15/exp15_2b_nested_p1_and_3tier_coldskip.json) |
+| **Parche C++** | Parche reproducible ANM-v9 Idea 2 sobre `llama.cpp` `69018f9` (`+207/-13` líneas) | [anm_v9_idea2_llama_cpp.patch](patches/anm_v9_idea2_llama_cpp.patch) | — |
 | **RFC C++** | Parche Layer-Adaptive Top-K para `llama.cpp` | [RFC_LAYER_ADAPTIVE_TOPK_LLAMACPP.md](docs/RFC_LAYER_ADAPTIVE_TOPK_LLAMACPP.md) | — |
 
 ---

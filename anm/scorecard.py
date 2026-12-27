@@ -49,7 +49,7 @@ def _load_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageF
 
 def _parse_numeric(cell: str) -> Optional[float]:
     s = cell.strip()
-    if not s or s in ("—", "-", "N/A"):
+    if not s or s in ("—", "-", "N/A") or "(ref)" in s.lower():
         return None
     # Handle ratios like "5/6 (83.3%)" -> 83.3, or "6/6" -> 100.0
     m_pct = re.search(r"(-?\d+(?:\.\d+)?)\s*%", s)
@@ -1042,6 +1042,342 @@ def build_all_scorecards(root: Path) -> list[Path]:
             featured_col=0,
         )
         written.append(render_scorecard_png(p14_spec, out_dir / "anm_phase14_fair_25k_and_kld_scorecard.png"))
+
+    # ---- Scorecard 6 & 7: Phase 15 — Real C++ ANM-v9 Idea 2 (ColdSkip 4-Tiers + Single-Copy Nested Base+P1) ----
+    p15_a = _load_json(root / "results" / "phase15" / "exp15_2a_cold_skip_and_minw_kld.json")
+    p15_b = _load_json(root / "results" / "phase15" / "exp15_2b_nested_p1_and_3tier_coldskip.json")
+
+    def _drop_pct(entry: dict) -> str:
+        s = str(entry.get("cold_skip_stats", ""))
+        m = re.search(r"([\d.]+)%\s+of\s+all", s)
+        return f"{m.group(1)}%" if m else "—"
+
+    def _peak(entry: dict) -> str:
+        ps = entry.get("per_prompt_tps") or []
+        return f"{max(ps):.2f}" if ps else "—"
+
+    if p15_a and p15_b and p15_b.get("coldskip_4tiers"):
+        t4 = p15_b["coldskip_4tiers"]
+        la = p15_a.get("live_decode_tests", [])
+        ka = p15_a.get("kld_tests", [])
+        f24 = p15_b.get("qwen35_24k_filled", [])
+
+        # Pull fair warm baselines from Exp 15.2A for IQ2_M and Exp 15.2B for IQ3_XXS / Q4_K_M / single-sync ColdSkip
+        q4_c10 = _find_by(t4, "label", "Qwen3_30B_Q4KM_18.6GB_3Tier_ANM_ColdSkip_0.10")
+        q4_c08 = _find_by(t4, "label", "Qwen3_30B_Q4KM_18.6GB_3Tier_ANM_ColdSkip_0.08")
+        q4_t6 = _find_by(t4, "label", "Qwen3_30B_Q4KM_18.6GB_3Tier_Static_Top6_HostPath")
+        q4_hp = _find_by(t4, "label", "Qwen3_30B_Q4KM_18.6GB_3Tier_Top8_HostPath")
+        q4_st = _find_by(t4, "label", "Qwen3_30B_Q4KM_18.6GB_3Tier_Top8_InGraph1_Stock")
+
+        i3_c10 = _find_by(t4, "label", "Qwen3_30B_IQ3XXS_12.9GB_ANM_ColdSkip_0.10")
+        i3_c08 = _find_by(t4, "label", "Qwen3_30B_IQ3XXS_12.9GB_ANM_ColdSkip_0.08")
+        i3_t6 = _find_by(t4, "label", "Qwen3_30B_IQ3XXS_12.9GB_Static_Top6_HostPath")
+        i3_hp = _find_by(t4, "label", "Qwen3_30B_IQ3XXS_12.9GB_Top8_HostPath")
+        i3_st = _find_by(t4, "label", "Qwen3_30B_IQ3XXS_12.9GB_Top8_InGraph1_Stock")
+
+        i2_c10 = _find_by(t4, "label", "Qwen3_30B_IQ2M_ANM_ColdSkip_0.10")
+        i2_c08 = _find_by(t4, "label", "Qwen3_30B_IQ2M_ANM_ColdSkip_0.08")
+        i2_t6 = _find_by(t4, "label", "Qwen3_30B_IQ2M_Static_Top6_HostPath")
+        i2_hp = _find_by(la, "label", "Qwen3_30B_Top8_HostPath")
+        i2_st = _find_by(la, "label", "Qwen3_30B_Top8_InGraph1")
+
+        q35_c10 = _find_by(t4, "label", "Qwen35_35B_IQ2M_ANM_ColdSkip_0.10")
+        q35_c08 = _find_by(t4, "label", "Qwen35_35B_IQ2M_ANM_ColdSkip_0.08")
+        q35_t6 = _find_by(t4, "label", "Qwen35_35B_IQ2M_Static_Top6_HostPath")
+        q35_hp = _find_by(la, "label", "Qwen35_35B_Top8_HostPath")
+        q35_st = _find_by(la, "label", "Qwen35_35B_Top8_InGraph1")
+
+        d24_c10 = _find_by(f24, "label", "Qwen35_35B_24K_ANM_ColdSkip_0.10")
+        d24_c08 = _find_by(f24, "label", "Qwen35_35B_24K_ANM_ColdSkip_0.08")
+        d24_t6 = _find_by(f24, "label", "Qwen35_35B_24K_Top6_HostPath")
+        d24_hp = _find_by(f24, "label", "Qwen35_35B_24K_Top8_HostPath")
+        c_35_st_14 = _find_by(p14_e1.get("runs", []), "name", "Stock_Qwen35_35B_MoeCacheFit_Top8") if p14_e1 else {}
+
+        k30_m10 = _find_by(ka, "label", "Qwen3_30B_IQ2M_ANM_MinW_0.10")
+        k30_m08 = _find_by(ka, "label", "Qwen3_30B_IQ2M_ANM_MinW_0.08")
+        k30_t6 = _find_by(ka, "label", "Qwen3_30B_IQ2M_Static_Top6")
+        k35_m10 = _find_by(ka, "label", "Qwen35_35B_IQ2M_ANM_MinW_0.10")
+        k35_m08 = _find_by(ka, "label", "Qwen35_35B_IQ2M_ANM_MinW_0.08")
+        k35_t6 = _find_by(ka, "label", "Qwen35_35B_IQ2M_Static_Top6")
+
+        def _f2(v: object) -> str:
+            return f"{float(v):.2f}" if v is not None and v != "" else "—"
+
+        p15_cs_rows = [
+            ScorecardRow(
+                "18.6 GB 3-Tier\nNVMe→RAM→VRAM",
+                "Qwen3-30B Q4_K_M Avg Decode",
+                "tok/s ↑",
+                (_f2(q4_c10.get("avg_tps")), _f2(q4_c08.get("avg_tps")), _f2(q4_t6.get("avg_tps")), _f2(q4_hp.get("avg_tps")), _f2(q4_st.get("avg_tps"))),
+                "higher",
+            ),
+            ScorecardRow(
+                "18.6 GB 3-Tier\nNVMe→RAM→VRAM",
+                "Qwen3-30B Q4_K_M Peak Decode",
+                "peak tok/s ↑",
+                (_peak(q4_c10), _peak(q4_c08), _peak(q4_t6), _peak(q4_hp), _peak(q4_st)),
+                "higher",
+            ),
+            ScorecardRow(
+                "18.6 GB 3-Tier\nNVMe→RAM→VRAM",
+                "Q4_K_M Activations Dropped",
+                "% dropped ↓",
+                (_drop_pct(q4_c10), _drop_pct(q4_c08), "25.0%", "0.0% (ref)", "0.0% (ref)"),
+                "lower",
+            ),
+            ScorecardRow(
+                "12.9 GB 3-Bit\nTight Cache",
+                "Qwen3-30B IQ3_XXS Avg Decode",
+                "tok/s ↑",
+                (_f2(i3_c10.get("avg_tps")), _f2(i3_c08.get("avg_tps")), _f2(i3_t6.get("avg_tps")), _f2(i3_hp.get("avg_tps")), _f2(i3_st.get("avg_tps"))),
+                "higher",
+            ),
+            ScorecardRow(
+                "12.9 GB 3-Bit\nTight Cache",
+                "IQ3_XXS Activations Dropped",
+                "% dropped ↓",
+                (_drop_pct(i3_c10), _drop_pct(i3_c08), "25.0%", "0.0% (ref)", "0.0% (ref)"),
+                "lower",
+            ),
+            ScorecardRow(
+                "10.1-10.6 GB\n2.7-Bit MoEs",
+                "Qwen3-30B IQ2_M Avg Decode",
+                "tok/s ↑",
+                (_f2(i2_c10.get("avg_tps")), _f2(i2_c08.get("avg_tps")), _f2(i2_t6.get("avg_tps")), _f2(i2_hp.get("avg_tps")), _f2(i2_st.get("avg_tps"))),
+                "higher",
+            ),
+            ScorecardRow(
+                "10.1-10.6 GB\n2.7-Bit MoEs",
+                "Qwen3.5-35B IQ2_M Avg Decode",
+                "tok/s ↑",
+                (_f2(q35_c10.get("avg_tps")), _f2(q35_c08.get("avg_tps")), _f2(q35_t6.get("avg_tps")), _f2(q35_hp.get("avg_tps")), _f2(q35_st.get("avg_tps"))),
+                "higher",
+            ),
+            ScorecardRow(
+                "24.3K Real\nFilled Context",
+                "Qwen3.5-35B Decode AT 24.3K",
+                "tok/s ↑",
+                (
+                    _f2(d24_c10.get("decode_tps_24k_t1")),
+                    _f2(d24_c08.get("decode_tps_24k_t1")),
+                    _f2(d24_t6.get("decode_tps_24k_t1")),
+                    _f2(d24_hp.get("decode_tps_24k_t1")),
+                    _f2((c_35_st_14.get("deep_25k") or {}).get("decode_tps_at_25k")),
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "Exact KLD\n(Uncond. Bound*)",
+                "Qwen3-30B Uncond. MinW vs T8",
+                "nats ↓",
+                (
+                    f"{k30_m10['mean_kld']:.4f} (all*)" if k30_m10.get("mean_kld") else "—",
+                    f"{k30_m08['mean_kld']:.4f} (all*)" if k30_m08.get("mean_kld") else "—",
+                    f"{k30_t6['mean_kld']:.4f} (Top-6)" if k30_t6.get("mean_kld") else "—",
+                    "0.0000 (ref)",
+                    "0.0000 (ref)",
+                ),
+                "lower",
+            ),
+            ScorecardRow(
+                "Exact KLD\n(Uncond. Bound*)",
+                "Qwen3.5-35B Uncond. MinW vs T8",
+                "nats ↓",
+                (
+                    f"{k35_m10['mean_kld']:.4f} (all*)" if k35_m10.get("mean_kld") else "—",
+                    f"{k35_m08['mean_kld']:.4f} (all*)" if k35_m08.get("mean_kld") else "—",
+                    f"{k35_t6['mean_kld']:.4f} (Top-6)" if k35_t6.get("mean_kld") else "—",
+                    "0.0000 (ref)",
+                    "0.0000 (ref)",
+                ),
+                "lower",
+            ),
+        ]
+        p15_cs_spec = ScorecardSpec(
+            title="ANM Phase 15A — C++ Cache-Aware Cold-Miss Skip (10.1 to 18.6 GB)",
+            subtitle="Real patched llama.cpp on RTX 4060 8 GB: Beats Static Top-6 on IQ3_XXS & Q4_K_M with 2-3.6x fewer drops",
+            footnote="*KLD rows show unconditional ANM_TOPK_MIN_W upper bound (all tokens); ColdSkip only prunes cold misses (2.9%-12.5% vs 25% Top-6). Sources: exp15_2a + exp15_2b.",
+            columns=(
+                "ANM-v9 ColdSkip\n(min_w=0.10)",
+                "ANM-v9 ColdSkip\n(min_w=0.08)",
+                "Static Top-6\n(IN_GRAPH=0)",
+                "Top-8 HostPath\n(IN_GRAPH=0)",
+                "Stock Top-8\n(InGraph=1)",
+            ),
+            rows=tuple(p15_cs_rows),
+            featured_col=0,
+        )
+        written.append(render_scorecard_png(p15_cs_spec, out_dir / "anm_phase15_coldskip_4tiers_scorecard.png"))
+
+    if p15_b and p15_b.get("nested_kld_vs_q4") and p15_b.get("nested_live_decode"):
+        nk = p15_b["nested_kld_vs_q4"]
+        nl = p15_b["nested_live_decode"]
+        t4 = p15_b.get("coldskip_4tiers", [])
+        la = p15_a.get("live_decode_tests", []) if p15_a else []
+
+        k_ref = _find_by(nk, "label", "REF_Q4_K_M_Top8_f16KV")
+        k_i3 = _find_by(nk, "label", "Control_IQ3_XXS_Top8")
+        k_p0 = _find_by(nk, "label", "Nested_P1_TopK0_All48")
+        k_p2 = _find_by(nk, "label", "Nested_P1_TopK2_All48")
+        k_p3 = _find_by(nk, "label", "Nested_P1_TopK3_All48")
+        k_p8 = _find_by(nk, "label", "Nested_P1_TopK8_All48")
+        k_bk3 = _find_by(nk, "label", "Nested_P1_TopK3_Bookend16L")
+        k_wf = _find_by(nk, "label", "Nested_WaterFill_P1K3_MinW0.06")
+
+        l_p3 = _find_by(nl, "label", "Nested_P1_TopK3_All48")
+        l_bk3 = _find_by(nl, "label", "Nested_P1_TopK3_Bookend16L")
+        l_bk2c = _find_by(nl, "label", "Nested_P1_TopK2_Bookend16L_Cold0.10")
+        l_i3_st = _find_by(t4, "label", "Qwen3_30B_IQ3XXS_12.9GB_Top8_InGraph1_Stock")
+        l_i2_st = _find_by(la, "label", "Qwen3_30B_Top8_InGraph1")
+        l_q4_st = _find_by(t4, "label", "Qwen3_30B_Q4KM_18.6GB_3Tier_Top8_InGraph1_Stock")
+
+        def _rec_pct(k_val: Optional[float]) -> str:
+            if k_val is None or not k_p0.get("mean_kld") or not k_p8.get("mean_kld"):
+                return "—"
+            denom = k_p0["mean_kld"] - k_p8["mean_kld"]
+            return f"{100.0 * (k_p0['mean_kld'] - k_val) / denom:.1f}%" if denom > 0 else "—"
+
+        p15_nb_rows = [
+            ScorecardRow(
+                "Exact Fidelity\nvs Gold Q4_K_M",
+                "Mean KL-Divergence (6ch ES+Code)",
+                "nats ↓",
+                (
+                    f"{k_p3['mean_kld']:.4f}",
+                    f"{k_bk3['mean_kld']:.4f}",
+                    f"{k_i3['mean_kld']:.4f}",
+                    f"{k_p0['mean_kld']:.4f}",
+                    "0.0000 (ref)",
+                ),
+                "lower",
+            ),
+            ScorecardRow(
+                "Exact Fidelity\nvs Gold Q4_K_M",
+                "Median KL-Divergence",
+                "nats ↓",
+                (
+                    f"{k_p3['median_kld']:.4f}",
+                    f"{k_bk3['median_kld']:.4f}",
+                    f"{k_i3['median_kld']:.4f}",
+                    f"{k_p0['median_kld']:.4f}",
+                    "0.0000 (ref)",
+                ),
+                "lower",
+            ),
+            ScorecardRow(
+                "Exact Fidelity\nvs Gold Q4_K_M",
+                "Same Top-1 Token Agreement",
+                "exact % ↑",
+                (
+                    f"{k_p3['same_top1_pct']:.2f}%",
+                    f"{k_bk3['same_top1_pct']:.2f}%",
+                    f"{k_i3['same_top1_pct']:.2f}%",
+                    f"{k_p0['same_top1_pct']:.2f}%",
+                    "100.00% (ref)",
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "Exact Fidelity\nvs Gold Q4_K_M",
+                "RMS Token Probability Error (Δp)",
+                "% ↓",
+                (
+                    f"{k_p3['rms_delta_p_pct']:.2f}%",
+                    f"{k_bk3['rms_delta_p_pct']:.2f}%",
+                    f"{k_i3['rms_delta_p_pct']:.2f}%",
+                    f"{k_p0['rms_delta_p_pct']:.2f}%",
+                    "0.00% (ref)",
+                ),
+                "lower",
+            ),
+            ScorecardRow(
+                "Exact Fidelity\nvs Gold Q4_K_M",
+                "Corpus Perplexity PPL(Q)",
+                "PPL ↓",
+                (
+                    f"{k_p3['ppl_q']:.3f}",
+                    f"{k_bk3['ppl_q']:.3f}",
+                    f"{k_i3['ppl_q']:.3f}",
+                    f"{k_p0['ppl_q']:.3f}",
+                    f"{k_ref['ppl']:.3f} (ref)",
+                ),
+                "lower",
+            ),
+            ScorecardRow(
+                "Water-Filling\nSaturation Proof",
+                "Share of Full P1 Top-8 Recovery",
+                "% of ceiling ↑",
+                (
+                    _rec_pct(k_p3.get("mean_kld")),
+                    _rec_pct(k_bk3.get("mean_kld")),
+                    "—",
+                    "0.0%",
+                    "100.0% (ref)",
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "Water-Filling\nSaturation Proof",
+                "Combined WaterFill (+MinW 0.06)",
+                "nats ↓",
+                (
+                    f"{k_wf['mean_kld']:.4f}" if k_wf.get("mean_kld") else "—",
+                    f"{k_p2['mean_kld']:.4f} (K=2 48L)" if k_p2.get("mean_kld") else "—",
+                    f"{k_i3['mean_kld']:.4f} (Top-8)",
+                    f"{k_p0['mean_kld']:.4f} (Top-8)",
+                    "0.0000 (ref)",
+                ),
+                "lower",
+            ),
+            ScorecardRow(
+                "Live RTX 4060\nDecode Speed",
+                "Live Avg Decode (Sync CPU P1)",
+                "tok/s ↑",
+                (
+                    _f(l_p3.get("avg_tps")),
+                    f"{l_bk3.get('avg_tps')} / {l_bk2c.get('avg_tps')}*",
+                    _f(l_i3_st.get("avg_tps")),
+                    _f(l_i2_st.get("avg_tps")),
+                    _f(l_q4_st.get("avg_tps")),
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "Live RTX 4060\nDecode Speed",
+                "Live Peak Decode",
+                "peak tok/s ↑",
+                (
+                    _peak(l_p3),
+                    f"{_peak(l_bk3)} / {_peak(l_bk2c)}*",
+                    _peak(l_i3_st),
+                    _peak(l_i2_st),
+                    _peak(l_q4_st),
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "VRAM Cache\nFootprint",
+                "Base Model Size in Hot-Cache Pool",
+                "GiB ↓",
+                ("10.10 GiB", "10.10 GiB", "12.01 GiB", "10.10 GiB", "17.28 GiB"),
+                "lower",
+            ),
+        ]
+        p15_nb_spec = ScorecardSpec(
+            title="ANM Phase 15B — Single-Copy Nested Bit-Planes (Base UD-IQ2_M + Native q2_K P1)",
+            subtitle="Real 723-tensor GGUF on RTX 4060 8 GB: Top-3/8 P1 crushes IQ3_XXS (-20.7% KLD) & hits 97.9% of Top-8 ceiling",
+            footnote="*Bookend-16L (L0-7,L40-47): 37.96 tok/s pure Top-3 / 42.75 tok/s Top-2 + ColdSkip 0.10. Ref: Q4_K_M Top-8 f16KV (PPL 8.111). Source: exp15_2b.",
+            columns=(
+                "ANM Nested P1\nTop-3 (48L)",
+                "ANM Bookend-16L\nP1 Top-3 (+Cold*)",
+                "Standard 3-Bit\nIQ3_XXS (Stock)",
+                "Base 2.7-Bit\nUD-IQ2_M (Stock)",
+                "Gold 4-Bit\nQ4_K_M (Stock)",
+            ),
+            rows=tuple(p15_nb_rows),
+            featured_col=0,
+        )
+        written.append(render_scorecard_png(p15_nb_spec, out_dir / "anm_phase15_nested_bitplanes_scorecard.png"))
 
     return written
 

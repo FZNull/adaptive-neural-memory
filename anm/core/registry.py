@@ -41,6 +41,11 @@ class ModelProfile:
     override_tensors: tuple[str, ...] = ()
     # Dynamic Top-K / GGUF KV overrides
     override_kv: tuple[str, ...] = ()
+    # Phase 15 ANM-v9 C++ runtime options (applied via subprocess env without mutating process env)
+    moe_cache_in_graph: Optional[bool] = None
+    anm_cold_min_w: Optional[float] = None
+    anm_p1_topk: Optional[int] = None
+    anm_p1_bookend: Optional[int] = None
     # Speculative decoding options
     spec_type: Optional[str] = None
     draft_model_path: Optional[Path] = None
@@ -79,13 +84,14 @@ def discover_models(root: Path) -> dict[str, ModelProfile]:
     """Scan `models/` and return all ready-to-run universal model profiles."""
     m = root / "models"
     profiles: dict[str, ModelProfile] = {}
+    has_anm_patch = (root / "_llama_src" / "build" / "bin" / "llama-server.exe").exists()
 
-    # 1. Qwen3.5-35B-A3B (10.61 GiB) — NEW FLAGSHIP! Hybrid Gated-DeltaNet + Sparse MoE (51 tok/s @ 24K filled, 66 tok/s short, PPL 7.46!)
+    # 1. Qwen3.5-35B-A3B (10.61 GiB) — NEW FLAGSHIP! Hybrid Gated-DeltaNet + Sparse MoE (51 tok/s @ 24K filled, 69 tok/s short!)
     q35_35b = m / "qwen35_35b" / "Qwen3.5-35B-A3B-UD-IQ2_M.gguf"
     if q35_35b.exists():
         profiles["qwen35_35b_moe"] = ModelProfile(
             model_id="qwen35_35b_moe",
-            display_name="Qwen3.5-35B-A3B · 32K Hybrid DeltaNet+MoE Top-6 (51 tok/s @ 24K!)",
+            display_name="Qwen3.5-35B-A3B · 32K Hybrid DeltaNet+MoE (69 tok/s short · 50 tok/s @ 24K)",
             family="qwen35_moe",
             arch_kind="sparse_moe",
             model_path=q35_35b,
@@ -98,6 +104,7 @@ def discover_models(root: Path) -> dict[str, ModelProfile]:
             nonexpert_reserve_mib=1800,
             moe_cache_cpu_share=0.0,
             override_kv=("qwen35moe.expert_used_count=int:6",),
+            moe_cache_in_graph=False,
             supports_thinking_toggle=True,
             needs_warmup=True,
         )
@@ -120,6 +127,7 @@ def discover_models(root: Path) -> dict[str, ModelProfile]:
             moe_cache_mib=4000 if q3c_df.exists() else 4400,
             moe_cache_cpu_share=0.0,
             override_kv=("qwen3moe.expert_used_count=int:6",),
+            moe_cache_in_graph=False,
             spec_type="draft-dflash" if q3c_df.exists() else None,
             draft_model_path=q3c_df if q3c_df.exists() else None,
             draft_n_max=8 if q3c_df.exists() else None,
@@ -128,12 +136,12 @@ def discover_models(root: Path) -> dict[str, ModelProfile]:
             needs_warmup=True,
         )
 
-    # 3. Qwen3-30B-A3B-Instruct-2507 (10.10 GiB) — 32K Native VRAM + Top-6 + ub=1024 (66-70 tok/s short, 25 tok/s @ 24K)
+    # 3. Qwen3-30B-A3B-Instruct-2507 (10.10 GiB) — 32K Native VRAM + Top-6/ColdSkip + ub=1024 (70 tok/s short)
     q3_30b = m / "Qwen3-30B-A3B-Instruct-2507-UD-IQ2_M.gguf"
     if q3_30b.exists():
         profiles["qwen3_30b_moe"] = ModelProfile(
             model_id="qwen3_30b_moe",
-            display_name="Qwen3-30B-A3B · 32K + Top-6 (ub1024 · 2.4x Prefill)",
+            display_name="Qwen3-30B-A3B · 32K + Top-6 HostPath (70 tok/s short)",
             family="qwen3_moe",
             arch_kind="sparse_moe",
             model_path=q3_30b,
@@ -145,45 +153,77 @@ def discover_models(root: Path) -> dict[str, ModelProfile]:
             moe_cache_mib=4400,
             moe_cache_cpu_share=0.0,
             override_kv=("qwen3moe.expert_used_count=int:6",),
+            moe_cache_in_graph=False,
             needs_warmup=True,
         )
 
-    # 2b/2c. Phase 12 High-Quality & 3-Tier NVMe Qwen3-30B variants (IQ3_XXS 12.9 GB & Q4_K_M 18.6 GB)
+    # 2b/2c. Phase 12/15 High-Quality & 3-Tier NVMe Qwen3-30B variants (IQ3_XXS 12.9 GB & Q4_K_M 18.6 GB)
+    # With ANM-v9 patched binary, ColdSkip 0.10 beats Static Top-6 in BOTH speed and quality (7.0%/12.5% vs 25% dropped)!
     p12_dir = m / "phase12_3tier"
     q3_iq3 = p12_dir / "Qwen3-30B-A3B-Instruct-2507-UD-IQ3_XXS.gguf"
     if q3_iq3.exists():
         profiles["qwen3_30b_iq3"] = ModelProfile(
             model_id="qwen3_30b_iq3",
-            display_name="Qwen3-30B-A3B IQ3_XXS (12.9 GB) · Alta Calidad + Top-6",
+            display_name="Qwen3-30B-A3B IQ3_XXS (12.9 GB) · ANM-v9 ColdSkip (59 tok/s)" if has_anm_patch else "Qwen3-30B-A3B IQ3_XXS (12.9 GB) · Alta Calidad + Top-6",
             family="qwen3_moe",
             arch_kind="sparse_moe",
             model_path=q3_iq3,
             ctx_size=16384,
             cache_type_k="q4_0",
             cache_type_v="q4_0",
+            ubatch_size=1024,
             cpu_moe=True,
             moe_cache_mib=4600,
             moe_cache_cpu_share=0.0,
             load_mode="mmap",
-            override_kv=("qwen3moe.expert_used_count=int:6",),
+            override_kv=() if has_anm_patch else ("qwen3moe.expert_used_count=int:6",),
+            moe_cache_in_graph=False,
+            anm_cold_min_w=0.10 if has_anm_patch else None,
             needs_warmup=True,
         )
     q3_q4 = p12_dir / "Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf"
     if q3_q4.exists():
         profiles["qwen3_30b_q4_nvme"] = ModelProfile(
             model_id="qwen3_30b_q4_nvme",
-            display_name="Qwen3-30B-A3B Q4_K_M (18.6 GB) · 3-Niveles NVMe→RAM→VRAM",
+            display_name="Qwen3-30B-A3B Q4_K_M (18.6 GB) · 3-Niveles ANM-v9 ColdSkip (2.3x)" if has_anm_patch else "Qwen3-30B-A3B Q4_K_M (18.6 GB) · 3-Niveles NVMe→RAM→VRAM",
             family="qwen3_moe",
             arch_kind="sparse_moe",
             model_path=q3_q4,
             ctx_size=16384,
             cache_type_k="q4_0",
             cache_type_v="q4_0",
+            ubatch_size=1024,
             cpu_moe=True,
             moe_cache_mib=4600,
             moe_cache_cpu_share=0.0,
             load_mode="mmap",
-            override_kv=("qwen3moe.expert_used_count=int:6",),
+            override_kv=() if has_anm_patch else ("qwen3moe.expert_used_count=int:6",),
+            moe_cache_in_graph=False,
+            anm_cold_min_w=0.10 if has_anm_patch else None,
+            needs_warmup=True,
+        )
+    # 2d. Phase 15 Single-Copy Nested Bit-Plane GGUF (UD-IQ2_M Base + Native q2_K Residual P1)
+    q3_nested = m / "phase15_nested" / "Qwen3-30B-A3B-ANM-Nested-IQ2M-P1-L48_q2_K.gguf"
+    if has_anm_patch and q3_nested.exists():
+        profiles["qwen3_30b_nested_p1"] = ModelProfile(
+            model_id="qwen3_30b_nested_p1",
+            display_name="Qwen3-30B-A3B ANM-v9 Nested Base+P1 · Bookend-16L + ColdSkip",
+            family="qwen3_moe",
+            arch_kind="sparse_moe",
+            model_path=q3_nested,
+            ctx_size=16384,
+            threads=6,
+            cache_type_k="q4_0",
+            cache_type_v="q4_0",
+            ubatch_size=1024,
+            cpu_moe=True,
+            moe_cache_mib=4400,
+            moe_cache_cpu_share=0.0,
+            load_mode="mmap",
+            moe_cache_in_graph=False,
+            anm_cold_min_w=0.10,
+            anm_p1_topk=2,
+            anm_p1_bookend=8,
             needs_warmup=True,
         )
 
