@@ -17,6 +17,11 @@ Investigación aplicada e ingeniería de sistemas para ejecutar **modelos de len
 
 > Todas las gráficas se generan automáticamente con `python -m anm scorecard` desde los archivos JSON crudos en `results/`.
 
+### 0. Fase 16 — Prueba de Escalado en Frontera `122B Q4_K_M` (`76.54 GB`) en `NVIDIA A100-SXM4-40GB`
+![ANM Phase 16 A100-40GB 122B Scaling Scorecard](results/scorecards/anm_phase16_a100_122b_scorecard.png)
+
+> **Monografía Técnica Completa (PDF, 10 páginas A4, Fases 1–16):** [ANM_Arquitectura_e_Investigacion_Completa.pdf](docs/ANM_Arquitectura_e_Investigacion_Completa.pdf)
+
 ### 0A. Fase 15A — Parche C++ Real `ANM-v9` Cache-Aware Cold-Miss Skip (`10.1` a `18.6 GB` + `24.3K` Lleno)
 ![ANM Phase 15A C++ ColdSkip 4-Tiers Scorecard](results/scorecards/anm_phase15_coldskip_4tiers_scorecard.png)
 
@@ -40,9 +45,12 @@ Investigación aplicada e ingeniería de sistemas para ejecutar **modelos de len
 
 ---
 
-## Hallazgos Científicos y de Ingeniería Principales (Fases 1–15)
+## Hallazgos Científicos y de Ingeniería Principales (Fases 1–16)
 
-1. **Fase 15 — `ANM-v9 Idea 2` implementado y verificado en C++ real dentro de `llama.cpp` ([`patches/anm_v9_idea2_llama_cpp.patch`](patches/anm_v9_idea2_llama_cpp.patch)):**
+1. **Fase 16 — Escalado `122B Q4_K_M` (`76.54 GB`) en `NVIDIA A100-SXM4-40GB` + KLD real condicionado a caché (`-b 1 -ub 1`):**
+   - Sobre `Qwen3.5-122B-A10B Q4_K_M` (`1.91×` VRAM A100, `PPL 6.47`, `--load-mode mmap`), `ANM ColdSkip 0.10` alcanza **`25.90 tok/s` (caliente `27.34`, pico `28.00`)**: **`3.01×`** sobre Stock caché igual (`8.61`), **`2.62×`** sobre `--moe-cache-fit` (`9.87`), **`7.17×`** sobre `--cpu-moe` (`3.61`) y **`+43.3%`** sobre `Static Top-6` (`18.08`) descartando **`2.7×` menos** activaciones (`9.2%` vs `25.0%`), además de **`2.18×`** a `25.4K` tokens llenos (`14.64` vs `6.71 tok/s`, aguja `100%`).
+   - En KLD real condicionado a caché (`-b 1 -ub 1`), `LLAMA_MOE_CACHE_IN_GRAPH=0` confirma **`Mean KLD = 0.0000` (`100.00%` Top-1)** y **`ANM ColdSkip 0.10`** domina en sentido de Pareto a `Static Top-6` en ambos modelos: **`3.68×` menos KLD** en `Qwen3.5-35B` (`0.0178` vs `0.0654`, `46.4 s` vs `52.6 s`) y **`1.89×` menos KLD** en `Qwen3-30B IQ3_XXS` (`0.0494` vs `0.0933`, `66.8 s` vs `82.4 s`). Parche C++ endurecido con fixes `C1/C2/M3/M5/M6` tras auditoría de Claude Opus `xhigh`.
+2. **Fase 15 — `ANM-v9 Idea 2` implementado y verificado en C++ real dentro de `llama.cpp` ([`patches/anm_v9_idea2_llama_cpp.patch`](patches/anm_v9_idea2_llama_cpp.patch)):**
    - **Planos Residuales Anidados (`Base UD-IQ2_M + P1 q2_K`, GGUF real de `723` tensores):** refinar solo **`Top-3` de `8`** expertos baja el KLD real contra `Q4_K_M` de **`0.1155 → 0.0724` nats (`-37.3%`)**, aplastando a `IQ3_XXS` (`0.0913` nats, **`-20.7%` KLD**, `87.26%` vs `86.21%` Top-1) y capturando el **`97.9%`** del techo `Top-8` (`0.0715` nats). En modo **Bookend-16L** (`L0–7, L40–47`), empata a `IQ3_XXS` (`PPL 8.318` vs `8.312`) corriendo a **`37.96–42.75 tok/s`** en vivo (más rápido que `IQ3_XXS` stock `34.68 tok/s`).
    - **Cache-Aware Cold-Miss Skip (`ANM_COLD_MIN_W=0.10`, 1 sola sincronización D2H):** en **`Q4_K_M 18.6 GB` (3-niveles NVMe)** logra **`12.98 tok/s` (pico `16.17`) — `2.32×` sobre Stock `Top-8` (`5.59`) y `+43.3%` sobre `Top-6` estático (`9.06`)** descartando la **mitad** de activaciones (`12.5%` vs `25.0%`). En **`IQ3_XXS 12.9 GB`** logra **`58.89 tok/s` (`1.70×` sobre Stock `Top-8`)**, superando también a `Top-6` (`56.79`) con **3.6× menos** descartes (`7.0%` vs `25.0%`).
    - **Poda sin renormalizar (`ANM_TOPK_MIN_W`) + ruta gratuita `LLAMA_MOE_CACHE_IN_GRAPH=0`:** `2.45×–4.95×` menos KLD que `Top-6` estático (`0.0408` en `Qwen3-30B`, `0.0144` en `Qwen3.5-35B`) y **`+19.4%` a `+46.0%`** de velocidad gratis con `0%` pérdida de calidad en Windows/WDDM.
@@ -96,6 +104,7 @@ python -m unittest discover -s tests -v
 | **Fases 11B–13** | Stock PC vs `32K`, Acantilado `4.1 GiB`, 3-Niveles `18.6 GB` NVMe y Empaquetado | [FASE11B_12_13_PINNING_3NIVELES_Y_EMPAQUETADO.md](docs/FASE11B_12_13_PINNING_3NIVELES_Y_EMPAQUETADO.md) | [phase11b_context_and_stock.json](results/phase11/phase11b_context_and_stock.json) · [phase12_three_tier_nvme.json](results/phase12/phase12_three_tier_nvme.json) |
 | **Fase 14** | Hardening `ANM-v8.3`, Baseline Justo `--moe-cache-fit` @ 24K, KLD Real y Arquitectura `ANM-v9` (`SRAC + Water-Filling`) | [FASE14_HARDENING_BENCHMARKS_Y_ANM_V9.md](docs/FASE14_HARDENING_BENCHMARKS_Y_ANM_V9.md) | [exp1_ubatch_and_hybrid.json](results/phase14/exp1_ubatch_and_hybrid.json) · [exp2_kld_real.json](results/phase14/exp2_kld_real.json) · [exp3_pase_c_and_anm_v9_gates.json](results/phase14/exp3_pase_c_and_anm_v9_gates.json) |
 | **Fase 15** | **Parche C++ Real `ANM-v9 Idea 2` en `llama.cpp`:** Cold-Miss Skip (`2.32×` en `18.6 GB` 3-Tier), Poda sin Renorm (`2.45–4.95×` KLD) y GGUF Anidado `Base+P1` (`-20.7%` KLD vs `IQ3_XXS`) | [FASE15_ANM_V9_IDEA2_CPP_REAL.md](docs/FASE15_ANM_V9_IDEA2_CPP_REAL.md) | [exp15_1_all48_native_bitplanes.json](results/phase15/exp15_1_all48_native_bitplanes.json) · [exp15_2a_cold_skip_and_minw_kld.json](results/phase15/exp15_2a_cold_skip_and_minw_kld.json) · [exp15_2b_nested_p1_and_3tier_coldskip.json](results/phase15/exp15_2b_nested_p1_and_3tier_coldskip.json) |
+| **Fase 16** | **Escalado `122B Q4_K_M` en A100 40 GB (`3.01×`) + KLD real `-ub 1` (`3.68×` ↓ KLD) + Auditoría Claude Opus (`C1/C2/M3/M5/M6`) + Monografía PDF** | [FASE16_A100_122B_SCALING_PROOF.md](docs/FASE16_A100_122B_SCALING_PROOF.md) · [PDF (10 págs)](docs/ANM_Arquitectura_e_Investigacion_Completa.pdf) | [anm_a100_122b_results.json](results/phase16/anm_a100_122b_results.json) · [exp16_2_true_coldskip_kld_ub1.json](results/phase16/exp16_2_true_coldskip_kld_ub1.json) |
 | **Parche C++** | Parche reproducible ANM-v9 Idea 2 sobre `llama.cpp` `69018f9` (`+207/-13` líneas) | [anm_v9_idea2_llama_cpp.patch](patches/anm_v9_idea2_llama_cpp.patch) | — |
 | **RFC C++** | Parche Layer-Adaptive Top-K para `llama.cpp` | [RFC_LAYER_ADAPTIVE_TOPK_LLAMACPP.md](docs/RFC_LAYER_ADAPTIVE_TOPK_LLAMACPP.md) | — |
 

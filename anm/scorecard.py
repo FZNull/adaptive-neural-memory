@@ -1379,6 +1379,149 @@ def build_all_scorecards(root: Path) -> list[Path]:
         )
         written.append(render_scorecard_png(p15_nb_spec, out_dir / "anm_phase15_nested_bitplanes_scorecard.png"))
 
+    # ---- Scorecard 8: Phase 16 — Frontier Scaling Proof on NVIDIA A100-SXM4-40GB (Qwen3.5-122B-A10B Q4_K_M, 76.54 GB) ----
+    p16 = _load_json(root / "results" / "phase16" / "anm_a100_122b_results.json")
+    if p16 and p16.get("stock_runs") and p16.get("anm_runs"):
+        sr = p16["stock_runs"]
+        ar = p16["anm_runs"]
+        kr = p16.get("kld_runs", [])
+
+        s_noc = _find_by(sr, "label", "Stock_CpuMoe_NoCache_Top8")
+        s_fit = _find_by(sr, "label", "Stock_MoeCacheFit_Top8")
+        s_fix = _find_by(sr, "label", "Stock_FixedCache_Top8_InGraph1")
+        s_hp = _find_by(sr, "label", "Stock_FixedCache_Top8_HostPath")
+
+        a_c06 = _find_by(ar, "label", "ANM_ColdSkip_0.06")
+        a_c08 = _find_by(ar, "label", "ANM_ColdSkip_0.08")
+        a_c10 = _find_by(ar, "label", "ANM_ColdSkip_0.10")
+        a_t6 = _find_by(ar, "label", "ANM_Static_Top6_HostPath")
+
+        k_ref = _find_by(kr, "label", "122B_REF_Top8")
+        k_t6 = _find_by(kr, "label", "122B_Static_Top6")
+        k_m08 = _find_by(kr, "label", "122B_ANM_MinW_0.08")
+        k_m10 = _find_by(kr, "label", "122B_ANM_MinW_0.10")
+
+        def _f2p(v: object, suf: str = "") -> str:
+            return f"{float(v):.2f}{suf}" if v is not None and v != "" else "—"
+
+        def _warm2(d: dict) -> str:
+            ps = d.get("per_prompt_tps") or []
+            return f"{sum(ps[1:]) / len(ps[1:]):.2f}" if len(ps) >= 3 else "—"
+
+        def _d24(d: dict, k: str, suf: str = "") -> str:
+            v = (d.get("deep_24k") or {}).get(k)
+            return f"{float(v):.2f}{suf}" if v is not None else "—"
+
+        def _ms_s(d: dict, k: str) -> str:
+            v = d.get(k)
+            return f"{float(v) / 1000.0:.2f}s" if v is not None else "—"
+
+        def _miss_skip_pct(d: dict) -> str:
+            s = str(d.get("cold_skip_stats", ""))
+            m = re.search(r"\(([\d.]+)%\s+of\s+misses", s)
+            return f"{m.group(1)}%" if m else "—"
+
+        p16_rows = [
+            ScorecardRow(
+                "122B Q4_K_M\nDecode Speed",
+                "Avg Decode (3 Prompts, 32K Ctx)",
+                "tok/s ↑",
+                (_f2p(a_c10.get("avg_tps")), _f2p(a_c08.get("avg_tps")), _f2p(a_t6.get("avg_tps")), _f2p(s_fit.get("avg_tps")), _f2p(s_fix.get("avg_tps"))),
+                "higher",
+            ),
+            ScorecardRow(
+                "122B Q4_K_M\nDecode Speed",
+                "Warm Steady-State (Prompts 2-3)",
+                "tok/s ↑",
+                (_warm2(a_c10), _warm2(a_c08), _warm2(a_t6), _warm2(s_fit), _warm2(s_fix)),
+                "higher",
+            ),
+            ScorecardRow(
+                "122B Q4_K_M\nDecode Speed",
+                "Peak Decode Throughput",
+                "peak tok/s ↑",
+                (_f2p(a_c10.get("peak_tps")), _f2p(a_c08.get("peak_tps")), _f2p(a_t6.get("peak_tps")), _f2p(s_fit.get("peak_tps")), _f2p(s_fix.get("peak_tps"))),
+                "higher",
+            ),
+            ScorecardRow(
+                "122B Q4_K_M\nDecode Speed",
+                "Short-Prompt Latency (Avg Prompt)",
+                "seconds ↓",
+                (_ms_s(a_c10, "avg_prompt_ms"), _ms_s(a_c08, "avg_prompt_ms"), _ms_s(a_t6, "avg_prompt_ms"), _ms_s(s_fit, "avg_prompt_ms"), _ms_s(s_fix, "avg_prompt_ms")),
+                "lower",
+            ),
+            ScorecardRow(
+                "25.4K Filled\nLong Context",
+                "Decode AT 25.4K Filled (Turn 1)",
+                "tok/s ↑",
+                (_d24(a_c10, "decode_tps_t1"), "—", _d24(a_t6, "decode_tps_t1"), _d24(s_fit, "decode_tps_t1"), "—"),
+                "higher",
+            ),
+            ScorecardRow(
+                "25.4K Filled\nLong Context",
+                "Decode AT 25.4K Cached (Turn 2*)",
+                "tok/s ↑",
+                (_d24(a_c10, "decode_tps_t2"), "—", _d24(a_t6, "decode_tps_t2"), _d24(s_fit, "decode_tps_t2"), "—"),
+                "higher",
+            ),
+            ScorecardRow(
+                "25.4K Filled\nLong Context",
+                "25.4K Needle Recall (T1 & T2)",
+                "exact ↑",
+                ("100%", "—", "100%", "100%", "—"),
+                "none",
+            ),
+            ScorecardRow(
+                "Efficiency &\nSparsity",
+                "Cold PCIe Misses Eliminated",
+                "% misses ↑",
+                (_miss_skip_pct(a_c10), _miss_skip_pct(a_c08), "static (all)", "0.0% (ref)", "0.0% (ref)"),
+                "higher",
+            ),
+            ScorecardRow(
+                "Efficiency &\nSparsity",
+                "Total Expert Activations Dropped",
+                "% dropped ↓",
+                (_drop_pct(a_c10), _drop_pct(a_c08), "25.0%", "0.0% (ref)", "0.0% (ref)"),
+                "lower",
+            ),
+            ScorecardRow(
+                "Exact 122B KLD\n(Uncond. Bound*)",
+                "Uncond. Mean KLD vs Top-8 (6ch)",
+                "nats ↓",
+                (
+                    f"{k_m10['mean_kld']:.4f} (all*)" if k_m10.get("mean_kld") else "—",
+                    f"{k_m08['mean_kld']:.4f} (all*)" if k_m08.get("mean_kld") else "—",
+                    f"{k_t6['mean_kld']:.4f} (Top-6)" if k_t6.get("mean_kld") else "—",
+                    f"0.0000 (ref)",
+                    f"0.0000 (ref)",
+                ),
+                "lower",
+            ),
+            ScorecardRow(
+                "Memory\nFootprint",
+                "Peak Dedicated VRAM (40960 MiB)",
+                "MiB ↓",
+                (_f(a_c10.get("vram_used_mib")), _f(a_c08.get("vram_used_mib")), _f(a_t6.get("vram_used_mib")), _f(s_fit.get("vram_used_mib")), _f(s_fix.get("vram_used_mib"))),
+                "lower",
+            ),
+        ]
+        p16_spec = ScorecardSpec(
+            title="ANM Phase 16 — 122B Frontier Scaling on NVIDIA A100-SXM4-40GB",
+            subtitle=f"Qwen3.5-122B-A10B Q4_K_M (76.54 GB = 1.91x VRAM, PPL {k_ref.get('ppl', 0):.2f}) · All runs --load-mode mmap",
+            footnote=f"Controls: Stock --cpu-moe no-cache={s_noc.get('avg_tps')} tok/s; FixedCache IN_GRAPH=0={s_hp.get('avg_tps')} tok/s; ColdSkip 0.06={a_c06.get('avg_tps')} tok/s (1.4% drop, uncond KLD 0.0098). *KLD shows unconditional upper bound; T2 is a short 1-line reply.",
+            columns=(
+                "ANM-v9 ColdSkip\n(min_w=0.10)",
+                "ANM-v9 ColdSkip\n(min_w=0.08)",
+                "Static Top-6\n(IN_GRAPH=0)",
+                "Stock Top-8\n--moe-cache-fit",
+                "Stock Top-8\nFixedCache (InG=1)",
+            ),
+            rows=tuple(p16_rows),
+            featured_col=0,
+        )
+        written.append(render_scorecard_png(p16_spec, out_dir / "anm_phase16_a100_122b_scorecard.png"))
+
     return written
 
 
