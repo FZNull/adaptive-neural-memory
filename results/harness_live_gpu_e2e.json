@@ -1,0 +1,66 @@
+{
+  "binary": "harness\\target\\release\\anm-harness.exe",
+  "binary_mb": 6.64,
+  "release_scan": {
+    "count": 22,
+    "elapsed_ms": 201.5
+  },
+  "vram_before_mib": {
+    "used": 1107,
+    "free": 6850
+  },
+  "load": {
+    "model": "Qwen3-Coder-30B-A3B-Instruct-UD-IQ2_M.gguf",
+    "strategy": "ANM-v11 SpecGate v2 (Dual GPU Mass+Logit)",
+    "moe_cache_mib": 4324,
+    "env_vars": {
+      "ANM_COLD_MASS_KEEP": "0.90",
+      "ANM_COLD_MIN_W": "0.10",
+      "ANM_SPECGATE_CONF": "0.80",
+      "ANM_SPECGATE_MAX_STREAK": "16",
+      "ANM_SPECGATE_MIN_AVG_MASS": "0.85",
+      "ANM_SPECGATE_MIN_LAYER_MASS": "0.35",
+      "LLAMA_MOE_CACHE_IN_GRAPH": "0"
+    },
+    "boot_ms": 6692,
+    "wall_s": 6.79,
+    "vram_used_mib": 6709,
+    "vram_free_mib": 1248,
+    "vram_delta_mib": 5602
+  },
+  "agent_turn": {
+    "wall_s": 17.19,
+    "step_count": 6,
+    "tool_calls": [
+      "fs_list",
+      "anm_probe_hardware"
+    ],
+    "tool_ok_count": 2,
+    "final_decode_tps": 12.998764698038697,
+    "reply_preview": "Se detectó una NVIDIA GeForce RTX 4060 con 8GB de VRAM. Existe la carpeta harness en el workspace."
+  },
+  "fork_verified": {
+    "source_steps": 6,
+    "forked_steps": 2
+  },
+  "openai_v1_stream": {
+    "chunks": 231,
+    "predicted_n": 232,
+    "ttft_ms": 2146.4,
+    "wall_s": 12.93,
+    "decode_tps": 21.42,
+    "has_def_quicksort": true
+  },
+  "telemetry_before_unload": {
+    "specgate_line": "0.33.260.242 W [ANM-SpecGate] conf=0.800 | fast=114 (57.0%) | exact_fallback=86 (43.0%: conf=8 mass=78) | heartbeat=0 (0.0%) | total=200",
+    "coldskip_line": "0.31.209.577 W [ANM-v9 Cold-Skip] min_w=0.1000 | sel=40000 | misses=11178 | skipped=2617 (23.4% of misses, 6.5% of all)",
+    "last_decode_tps": 12.998764698038697,
+    "last_prompt_tps": 139.63239860673264
+  },
+  "unload": {
+    "phase": "idle",
+    "vram_after_used_mib": 1065,
+    "vram_after_free_mib": 6892,
+    "vram_residual_mib": -42
+  }
+}

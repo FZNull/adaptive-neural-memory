@@ -590,6 +590,269 @@ class TestPhase2Helpers(unittest.TestCase):
             fake_root = Path(td)
             self.assertEqual(resolve_llama_server_bin(fake_root), fake_root / "bin" / "llama-cpp" / "llama-server.exe")
 
+    def test_phase18_env_wiring_and_humaneval_harness(self) -> None:
+        import os
+        from anm.core.backend import UniversalEngine, resolve_llama_server_bin
+        from anm.core.registry import ModelProfile, discover_models
+        from experiments.phase18_mbpp_humaneval_100 import (
+            CONFIG_PRESETS,
+            HUMANEVAL_100_SHA256,
+            ensure_canonical_dataset,
+            evaluate_solution,
+            extract_solution_code,
+            format_problem_prompt,
+        )
+
+        root = Path(__file__).resolve().parent.parent
+
+        # 1. Registry upgrades MoE profiles to ColdSkip 0.10 + threads=6 when patched binary exists
+        profs = discover_models(root)
+        has_patch = (root / "_llama_src" / "build" / "bin" / "llama-server.exe").exists()
+        for mid in ("qwen35_35b_moe", "qwen3_coder_30b", "qwen3_30b_moe"):
+            if mid in profs:
+                self.assertEqual(profs[mid].threads, 6)
+                if has_patch:
+                    self.assertEqual(profs[mid].anm_cold_min_w, 0.10)
+                    self.assertEqual(profs[mid].override_kv, ())
+                else:
+                    self.assertIsNone(profs[mid].anm_cold_min_w)
+                    self.assertTrue(len(profs[mid].override_kv) > 0)
+
+        # 2. All Phase 17/18 env vars wired cleanly without mutating os.environ
+        before_env = dict(os.environ)
+        prof_v10 = ModelProfile(
+            model_id="t_v10",
+            display_name="Test v10",
+            family="qwen3_moe",
+            arch_kind="sparse_moe",
+            model_path=root / "README.md",
+            anm_cold_min_w=0.10,
+            anm_cold_mass_keep=0.90,
+            anm_srac_async=False,
+            anm_srac_alpha=0.75,
+            anm_srac_delay=1,
+            anm_srac_flush_last=True,
+            anm_cache_bookend_protect=2,
+            anm_cache_no_evict_batch_gt=8,
+        )
+        eng = UniversalEngine(resolve_llama_server_bin(root), prof_v10)
+        env = eng.build_subprocess_env(base_env={})
+        self.assertEqual(env["ANM_COLD_MIN_W"], "0.1000")
+        self.assertEqual(env["ANM_COLD_MASS_KEEP"], "0.9000")
+        self.assertEqual(env["ANM_SRAC_ASYNC"], "0")
+        self.assertEqual(env["ANM_SRAC_ALPHA"], "0.7500")
+        self.assertEqual(env["ANM_SRAC_DELAY"], "1")
+        self.assertEqual(env["ANM_SRAC_FLUSH_LAST"], "1")
+        self.assertEqual(env["ANM_CACHE_BOOKEND_PROTECT"], "2")
+        self.assertEqual(env["ANM_CACHE_NO_EVICT_BATCH_GT"], "8")
+        # Caller overrides must take precedence
+        env_ov = eng.build_subprocess_env(base_env={"ANM_COLD_MASS_KEEP": "0.95", "ANM_CACHE_BOOKEND_PROTECT": "0"})
+        self.assertEqual(env_ov["ANM_COLD_MASS_KEEP"], "0.95")
+        self.assertEqual(env_ov["ANM_CACHE_BOOKEND_PROTECT"], "0")
+        self.assertEqual(dict(os.environ), before_env)
+
+        # 3. Official HumanEval-100 cached dataset integrity (exact count == 100 & SHA-256)
+        ds_path = root / "results" / "phase18" / "humaneval_100.jsonl"
+        if ds_path.exists():
+            rows, meta = ensure_canonical_dataset(ds_path)
+            self.assertEqual(len(rows), 100)
+            self.assertEqual(meta["dataset_count"], 100)
+            self.assertEqual(meta["dataset_sha256"], HUMANEVAL_100_SHA256)
+            # Prompt must be leak-free (no canonical solution or assertions)
+            p0 = format_problem_prompt(rows[0], "humaneval")
+            self.assertIn("has_close_elements", p0)
+            self.assertNotIn("def check(", p0)
+            self.assertNotIn("abs(elem - elem2)", p0)
+        for req_cfg in ("stock_top8", "anm_v9_coldskip", "anm_v10_mass_bookend", "anm_v10_direct_split", "anm_v10_custom"):
+            self.assertIn(req_cfg, CONFIG_PRESETS)
+
+        # 4. Extractor + isolated pass/assertion/syntax/timeout evaluator on 3 toy problems
+        toy_add = {
+            "task_id": "Toy/0",
+            "entry_point": "add",
+            "prompt": "def add(a: int, b: int) -> int:\n    \"\"\"Return a + b.\"\"\"\n",
+            "test": "def check(candidate):\n    assert candidate(2, 3) == 5\n    assert candidate(-1, 1) == 0\n",
+        }
+        toy_sq = {
+            "task_id": "Toy/1",
+            "entry_point": "square",
+            "prompt": "from typing import List\n\ndef square(xs: List[int]) -> List[int]:\n    \"\"\"Square list.\"\"\"\n",
+            "test": "def check(candidate):\n    assert candidate([2, 3]) == [4, 9]\n",
+        }
+        toy_hang = {
+            "task_id": "Toy/2",
+            "entry_point": "spin",
+            "prompt": "def spin() -> int:\n    \"\"\"Return 1.\"\"\"\n",
+            "test": "def check(candidate):\n    assert candidate() == 1\n",
+        }
+        # Toy 0: fenced full function wrapped in <think> -> PASS
+        raw_pass = "<think>easy sum</think>\n```python\ndef add(a: int, b: int) -> int:\n    return a + b\n```"
+        ok, et, _ = evaluate_solution(extract_solution_code(raw_pass, toy_add), toy_add, timeout_s=3.0)
+        self.assertTrue(ok)
+        self.assertEqual(et, "ok")
+        # Toy 0: bare indented body with wrong answer -> ASSERTION
+        ok_bad, et_bad, _ = evaluate_solution(extract_solution_code("    return a - b", toy_add), toy_add, timeout_s=3.0)
+        self.assertFalse(ok_bad)
+        self.assertEqual(et_bad, "assertion")
+        # Toy 1: omitted import in fenced full function -> auto-prepended from prompt -> PASS
+        raw_sq = "```python\ndef square(xs: List[int]) -> List[int]:\n    return [x * x for x in xs]\n```"
+        ok_sq, et_sq, _ = evaluate_solution(extract_solution_code(raw_sq, toy_sq), toy_sq, timeout_s=3.0)
+        self.assertTrue(ok_sq)
+        self.assertEqual(et_sq, "ok")
+        # Toy 1: syntax error -> SYNTAX
+        ok_syn, et_syn, _ = evaluate_solution(extract_solution_code("def square(xs:\n    return", toy_sq), toy_sq, timeout_s=3.0)
+        self.assertFalse(ok_syn)
+        self.assertEqual(et_syn, "syntax")
+        # Toy 2: infinite loop -> strict TIMEOUT isolation
+        ok_to, et_to, _ = evaluate_solution(extract_solution_code("    while True:\n        pass", toy_hang), toy_hang, timeout_s=0.6)
+        self.assertFalse(ok_to)
+        self.assertEqual(et_to, "timeout")
+
+        # 5. Verifier regression: HumanEval/38 entry-point-only completion must preserve prompt helper (encode_cyclic)
+        from experiments.phase18_mbpp_humaneval_100 import validate_resume_compat
+
+        if ds_path.exists():
+            he38 = next(r for r in rows if r["task_id"] == "HumanEval/38")
+            m_ep = he38["prompt"].index("def decode_cyclic(")
+            fn_only = "```python\n" + he38["prompt"][m_ep:] + he38["canonical_solution"] + "\n```"
+            ok38, et38, det38 = evaluate_solution(extract_solution_code(fn_only, he38), he38, timeout_s=3.0)
+            self.assertTrue(ok38, f"HumanEval/38 fn-only failed: {et38} {det38}")
+
+        # --resume must abort on config/fairness/model/env/dataset mismatch
+        saved_rec = {
+            "config": "stock_top8",
+            "model_path": "m.gguf",
+            "effective_env": {},
+            "fairness": {"seed": 42, "cache_mib": 4400},
+            "dataset_sha256": "abc",
+        }
+        validate_resume_compat(
+            saved_rec, config="stock_top8", model_path="m.gguf",
+            effective_env={}, fairness={"seed": 42, "cache_mib": 4400}, dataset_sha256="abc",
+        )
+        with self.assertRaises(ValueError):
+            validate_resume_compat(
+                saved_rec, config="anm_v9_coldskip", model_path="m.gguf",
+                effective_env={"ANM_COLD_MIN_W": "0.10"}, fairness={"seed": 42, "cache_mib": 4400}, dataset_sha256="abc",
+            )
+        with self.assertRaises(ValueError):
+            validate_resume_compat(
+                saved_rec, config="stock_top8", model_path="m.gguf",
+                effective_env={}, fairness={"seed": 42, "cache_mib": 4000}, dataset_sha256="abc",
+            )
+
+        # 6. Auditor P0/P1 regression checks: llama.dll check, ctx preservation, FTS5 is_continue, trim ratio, no-tool prompt
+        from anm.core.agent import INVARIANT_SYSTEM_PROMPT_NO_TOOLS
+        from anm.core.memory import ConversationMemory
+        from anm.core.registry import apply_ctx_mode
+
+        self.assertNotIn("<run_python>", INVARIANT_SYSTEM_PROMPT_NO_TOOLS)
+
+        # anm_topk_min_w wired in build_subprocess_env
+        prof_tk = ModelProfile(
+            model_id="t_tk",
+            display_name="Test TopK",
+            family="qwen3_moe",
+            arch_kind="sparse_moe",
+            model_path=root / "README.md",
+            anm_topk_min_w=0.08,
+        )
+        self.assertEqual(
+            UniversalEngine(resolve_llama_server_bin(root), prof_tk).build_subprocess_env(base_env={})["ANM_TOPK_MIN_W"],
+            "0.0800",
+        )
+
+        # Half-built patched dir missing llama.dll must fall back to stock binary
+        with tempfile.TemporaryDirectory() as td:
+            fake_root = Path(td)
+            p_exe = fake_root / "_llama_src" / "build" / "bin" / "llama-server.exe"
+            p_exe.parent.mkdir(parents=True, exist_ok=True)
+            p_exe.write_bytes(b"exe")
+            self.assertEqual(resolve_llama_server_bin(fake_root), fake_root / "bin" / "llama-cpp" / "llama-server.exe")
+            (p_exe.parent / "llama.dll").write_bytes(b"dll")
+            self.assertEqual(resolve_llama_server_bin(fake_root), p_exe)
+
+        # Implicit default "32k" preserves tuned 16K/4600 on 3-tier profiles; explicit=True switches cleanly
+        for mid in ("qwen3_30b_iq3", "qwen3_30b_q4_nvme", "qwen3_30b_nested_p1"):
+            if mid in profs:
+                orig = profs[mid]
+                self.assertEqual(apply_ctx_mode(orig, "32k", explicit=False).ctx_size, orig.ctx_size)
+                self.assertEqual(apply_ctx_mode(orig, "32k", explicit=False).moe_cache_mib, orig.moe_cache_mib)
+                self.assertEqual(apply_ctx_mode(orig, "8k", explicit=False).ctx_size, 8192)
+                self.assertEqual(apply_ctx_mode(orig, "32k", explicit=True).ctx_size, 32768)
+
+        # FTS5 skips is_continue=True prompts and trim_if_needed uses exact prev_len ratio
+        with tempfile.TemporaryDirectory() as td:
+            cm = ConversationMemory(Path(td) / "audit.sqlite")
+            try:
+                cm.add_messages(
+                    [{"role": "user", "content": "Continúa exactamente QUIMERA_CONT_999"}, {"role": "assistant", "content": "ok"}],
+                    is_continue=True,
+                )
+                cm.clear()
+                self.assertEqual(cm.recall_for_turn("QUIMERA_CONT_999"), [])
+
+                # 3 turns where turn 1 has 4 messages (tool round) -> exact prev_len=8, keep_len=4 => 50% ratio
+                cm.add_messages([
+                    {"role": "user", "content": "t1"},
+                    {"role": "assistant", "content": "call"},
+                    {"role": "user", "content": "Salida real de <run_python>: 2"},
+                    {"role": "assistant", "content": "a1"},
+                ])
+                cm.add_turn("t2", "a2")
+                cm.add_turn("t3", "a3")
+                cm.last_total_tokens = 30000
+                dropped = cm.trim_if_needed(ctx_size=32768)
+                self.assertEqual(dropped, 1)
+                self.assertEqual(cm.last_total_tokens, 15000)
+            finally:
+                cm.close()
+
+    def test_phase19_speccache_specgate_v2_harness_and_patch(self) -> None:
+        from experiments.phase18_mbpp_humaneval_100 import ALL_ANM_ENV_KEYS, _parse_server_logs
+        from experiments.phase19_exp1_speccache_gate import compare_exactness
+
+        # All SpecGate v2 Dual-Gate env keys must be sanitized between benchmark runs
+        for key in (
+            "ANM_SPECGATE_CONF",
+            "ANM_SPECGATE_MIN_MARGIN",
+            "ANM_SPECGATE_MIN_AVG_MASS",
+            "ANM_SPECGATE_MIN_LAYER_MASS",
+            "ANM_SPECGATE_MAX_TOP1_MISS",
+            "ANM_SPECGATE_MAX_STREAK",
+        ):
+            self.assertIn(key, ALL_ANM_ENV_KEYS)
+
+        # SpecGate v2 server log parser must capture dual conf/mass breakdown
+        with tempfile.TemporaryDirectory() as td:
+            lp = Path(td) / "srv.log"
+            lp.write_text(
+                "0.12.000 W [ANM-SpecGate] conf=0.800 | fast=12776 (72.6%) | "
+                "exact_fallback=4707 (26.7%: conf=438 mass=4269) | heartbeat=117 (0.7%) | total=17600\n",
+                encoding="utf-8",
+            )
+            parsed = _parse_server_logs(lp)
+            self.assertIn("mass=4269", parsed["specgate_log"])
+            self.assertIn("fast=12776", parsed["specgate_log"])
+
+        # Bit-exactness comparator must flag mismatches at exact char offset
+        ref = {"per_prompt": [{"full_text": "abc def"}, {"full_text": "xyz"}]}
+        same = {"per_prompt": [{"full_text": "abc def"}, {"full_text": "xyz"}]}
+        diff = {"per_prompt": [{"full_text": "abc dXf"}, {"full_text": "xyz"}]}
+        self.assertTrue(compare_exactness(ref, same)["all_exact"])
+        c_diff = compare_exactness(ref, diff)
+        self.assertFalse(c_diff["all_exact"])
+        self.assertEqual(c_diff["exact_matches"], 1)
+        self.assertEqual(c_diff["diffs"][0]["first_diff_char"], 5)
+
+        # Exported v11 C++ patch must exist and be non-empty UTF-8 without BOM
+        root = Path(__file__).resolve().parent.parent
+        patch_p = root / "patches" / "anm_v11_speccache_specgate_llama_cpp.patch"
+        self.assertTrue(patch_p.exists())
+        raw = patch_p.read_bytes()
+        self.assertGreater(len(raw), 100000)
+        self.assertFalse(raw.startswith(b"\xef\xbb\xbf"))
+
 
 if __name__ == "__main__":
     unittest.main()

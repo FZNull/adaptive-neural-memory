@@ -97,7 +97,12 @@ def _wrap_text(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, 
     return lines or [""]
 
 
-def render_scorecard_png(spec: ScorecardSpec, out_path: Path, scale: int = 2) -> Path:
+def render_scorecard_png(
+    spec: ScorecardSpec,
+    out_path: Path,
+    scale: int = 2,
+    monochrome: bool = False,
+) -> Path:
     """Render a crisp 2x supersampled editorial results table matching publication quality."""
     S = scale
     n_cols = len(spec.columns)
@@ -132,15 +137,27 @@ def render_scorecard_png(spec: ScorecardSpec, out_path: Path, scale: int = 2) ->
     f_val_b = _load_font(14 * S, bold=True)
     f_foot = _load_font(11 * S, bold=False)
 
-    # Palette (crisp publication style matching user reference)
-    c_ink = "#111111"
-    c_muted = "#555555"
-    c_cat = "#444444"
-    c_line = "#D6D9DE"
-    c_line_strong = "#9AA0A6"
-    c_feat_border = "#2B7FFF"
-    c_feat_win = "#A6D4FA"
-    c_other_win = "#E5E9F0"
+    # Palette (classic monochrome editorial when monochrome=True; publication blue otherwise)
+    if monochrome:
+        c_ink = "#0D0D0D"
+        c_muted = "#525252"
+        c_cat = "#3F3F3F"
+        c_line = "#DCDCDC"
+        c_line_strong = "#111111"
+        c_feat_border = "#111111"
+        c_feat_win = "#111111"
+        c_feat_win_ink = "#FFFFFF"
+        c_other_win = "#EFEFEF"
+    else:
+        c_ink = "#111111"
+        c_muted = "#555555"
+        c_cat = "#444444"
+        c_line = "#D6D9DE"
+        c_line_strong = "#9AA0A6"
+        c_feat_border = "#2B7FFF"
+        c_feat_win = "#A6D4FA"
+        c_feat_win_ink = "#111111"
+        c_other_win = "#E5E9F0"
 
     # Title + Subtitle
     draw.text((pad_x * S, pad_top * S), spec.title, fill=c_ink, font=f_title)
@@ -204,9 +221,10 @@ def render_scorecard_png(spec: ScorecardSpec, out_path: Path, scale: int = 2) ->
         for ci, val in enumerate(row.values):
             is_win = ci in winners
             font_use = f_val_b if is_win else f_val
+            val_ink = c_feat_win_ink if (is_win and ci == spec.featured_col) else c_ink
             tw = draw.textlength(val, font=font_use)
             cx = (x_vals[ci] + col_val_w / 2.0) * S
-            draw.text((cx - tw / 2.0, (y0 + 14) * S), val, fill=c_ink, font=font_use)
+            draw.text((cx - tw / 2.0, (y0 + 14) * S), val, fill=val_ink, font=font_use)
 
     # Bottom table border
     draw.line([(x_cat * S, y_tbl_bot * S), (x_right * S, y_tbl_bot * S)], fill=c_line_strong, width=max(1, S))
@@ -1521,6 +1539,885 @@ def build_all_scorecards(root: Path) -> list[Path]:
             featured_col=0,
         )
         written.append(render_scorecard_png(p16_spec, out_dir / "anm_phase16_a100_122b_scorecard.png"))
+
+    # ---- Scorecard 9: Phase 17 — SRAC Gate-1 Flush Law & Async 3-Tier RTX 4060 (Monochrome) ----
+    p17_1 = _load_json(root / "results" / "phase17" / "exp17_1_srac_gate1_kld.json")
+    p17_2 = _load_json(root / "results" / "phase17" / "exp17_2_async_srac_bench.json")
+    if p17_1 and p17_2 and p17_2.get("live") and p17_2.get("kld"):
+        r17_1 = p17_1.get("runs", [])
+        r17_l = p17_2.get("live", [])
+        r17_k = p17_2.get("kld", [])
+
+        def _t_row(tier_prefix: str, suffix: str) -> dict:
+            return _find_by(r17_l, "label", f"{tier_prefix}_{suffix}")
+
+        def _avg_p(d: dict) -> str:
+            v = d.get("avg_tps")
+            return f"{float(v):.2f}" if v is not None else "—"
+
+        def _pk_p(d: dict) -> str:
+            v = d.get("peak_tps")
+            return f"{float(v):.2f}" if v is not None else "—"
+
+        def _kld_s(lbl: str, field: str = "mean_kld", digits: int = 4) -> str:
+            d = _find_by(r17_k, "label", lbl)
+            v = d.get(field)
+            if v is None:
+                return "—"
+            return f"{float(v):.{digits}f}" + ("%" if field == "same_top1_pct" else "")
+
+        def _g1(lbl: str, field: str = "mean_kld", digits: int = 4) -> str:
+            d = _find_by(r17_1, "label", lbl)
+            v = d.get(field)
+            if v is None:
+                return "—"
+            return f"{float(v):.{digits}f}"
+
+        cols17 = (
+            "SRAC D1 CS=1.0\nW0 + Cold 0.10",
+            "SRAC D1 CS=0.5\n+ Cold 0.10",
+            "P15 ColdSkip\n0.10 (CS=0)",
+            "Stock CS=1.0\nW0 (No Skip)",
+            "Stock CS=0\n(Baseline)",
+        )
+        t1p, t2p, t3p = "T1_Qwen35_35B_IQ2M_10.6GB", "T2_Qwen3_30B_IQ3XXS_12.9GB", "T3_Qwen3_30B_Q4KM_18.6GB"
+        sfx = (
+            "SRAC_D1_CS1.0_W0_ColdSkip0.10",
+            "SRAC_D1_CS0.5_ColdSkip0.10",
+            "P15_ColdSkip0.10_CS0",
+            "Stock_CS1.0_W0",
+            "Stock_CS0",
+        )
+
+        g1_q35_nf = _find_by(r17_1, "label", "Qwen35_35B_IQ2M_A_SRAC_Alpha0.00").get("mean_kld")
+        g1_q35_fl = _find_by(r17_1, "label", "Qwen35_35B_IQ2M_A_SRAC_Alpha1.00_Flush").get("mean_kld")
+        g1_q30_nf = _find_by(r17_1, "label", "Qwen3_30B_IQ3XXS_A_SRAC_Alpha0.00").get("mean_kld")
+        g1_q30_fl = _find_by(r17_1, "label", "Qwen3_30B_IQ3XXS_A_SRAC_Alpha1.00_Flush").get("mean_kld")
+        drop_q35 = f"{g1_q35_nf / g1_q35_fl:.2f}×" if g1_q35_nf and g1_q35_fl else "—"
+        drop_q30 = f"{g1_q30_nf / g1_q30_fl:.2f}×" if g1_q30_nf and g1_q30_fl else "—"
+
+        p17_rows = [
+            ScorecardRow(
+                "T1: Qwen3.5-35B\nIQ2_M (10.6 GB)",
+                "Avg Pure Decode (4 prompts)",
+                "tok/s ↑",
+                tuple(_avg_p(_t_row(t1p, s)) for s in sfx),
+                "higher",
+            ),
+            ScorecardRow(
+                "T1: Qwen3.5-35B\nIQ2_M (10.6 GB)",
+                "Peak Pure Decode",
+                "peak tok/s ↑",
+                tuple(_pk_p(_t_row(t1p, s)) for s in sfx),
+                "higher",
+            ),
+            ScorecardRow(
+                "T2: Qwen3-30B\nIQ3_XXS (12.9 GB)",
+                "Avg Pure Decode (4 prompts)",
+                "tok/s ↑",
+                tuple(_avg_p(_t_row(t2p, s)) for s in sfx),
+                "higher",
+            ),
+            ScorecardRow(
+                "T2: Qwen3-30B\nIQ3_XXS (12.9 GB)",
+                "Peak Pure Decode",
+                "peak tok/s ↑",
+                tuple(_pk_p(_t_row(t2p, s)) for s in sfx),
+                "higher",
+            ),
+            ScorecardRow(
+                "T3: Qwen3-30B\nQ4_K_M (18.6 GB)",
+                "Avg Decode (3-Tier NVMe)",
+                "tok/s ↑",
+                tuple(_avg_p(_t_row(t3p, s)) for s in sfx),
+                "higher",
+            ),
+            ScorecardRow(
+                "T3: Qwen3-30B\nQ4_K_M (18.6 GB)",
+                "Peak Decode (3-Tier NVMe)",
+                "peak tok/s ↑",
+                tuple(_pk_p(_t_row(t3p, s)) for s in sfx),
+                "higher",
+            ),
+            ScorecardRow(
+                "Exact -ub 1 KLD\nvs Stock Top-8",
+                "Q3.5-35B Mean KLD (4ch)",
+                "nats ↓",
+                (
+                    _kld_s("Qwen35_35B_IQ2M_AsyncSRAC_D1_CS1.0_W0_ColdSkip0.10"),
+                    _kld_s("Qwen35_35B_IQ2M_AsyncSRAC_D1_CS0.5_ColdSkip0.10"),
+                    "—",
+                    "—",
+                    "0.0000 (ref)",
+                ),
+                "lower",
+            ),
+            ScorecardRow(
+                "Exact -ub 1 KLD\nvs Stock Top-8",
+                "Q3.5-35B Same Top-1 Token",
+                "exact % ↑",
+                (
+                    _kld_s("Qwen35_35B_IQ2M_AsyncSRAC_D1_CS1.0_W0_ColdSkip0.10", "same_top1_pct", 2),
+                    _kld_s("Qwen35_35B_IQ2M_AsyncSRAC_D1_CS0.5_ColdSkip0.10", "same_top1_pct", 2),
+                    "—",
+                    "—",
+                    "100.00% (ref)",
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "Exact -ub 1 KLD\nvs Stock Top-8",
+                "Q3-30B IQ3_XXS Mean KLD (4ch)",
+                "nats ↓",
+                (
+                    _kld_s("Qwen3_30B_IQ3XXS_AsyncSRAC_D1_CS1.0_W0_ColdSkip0.10"),
+                    _kld_s("Qwen3_30B_IQ3XXS_AsyncSRAC_D1_CS0.5_ColdSkip0.10"),
+                    "—",
+                    "—",
+                    "0.0000 (ref)",
+                ),
+                "lower",
+            ),
+            ScorecardRow(
+                "Exact -ub 1 KLD\nvs Stock Top-8",
+                "Q3-30B IQ3_XXS Same Top-1 Token",
+                "exact % ↑",
+                (
+                    _kld_s("Qwen3_30B_IQ3XXS_AsyncSRAC_D1_CS1.0_W0_ColdSkip0.10", "same_top1_pct", 2),
+                    _kld_s("Qwen3_30B_IQ3XXS_AsyncSRAC_D1_CS0.5_ColdSkip0.10", "same_top1_pct", 2),
+                    "—",
+                    "—",
+                    "100.00% (ref)",
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "Gate-1 Flush Law\n(Exp 17.1 Proof)",
+                "Final-Layer Flush KLD Drop",
+                "α=0 → Flush",
+                (
+                    f"Q3.5: {_g1('Qwen35_35B_IQ2M_A_SRAC_Alpha0.00')}→{_g1('Qwen35_35B_IQ2M_A_SRAC_Alpha1.00_Flush')}",
+                    f"{drop_q35} drop",
+                    f"IQ3: {_g1('Qwen3_30B_IQ3XXS_A_SRAC_Alpha0.00')}→{_g1('Qwen3_30B_IQ3XXS_A_SRAC_Alpha1.00_Flush')}",
+                    f"{drop_q30} drop",
+                    "2048 tok",
+                ),
+                "none",
+            ),
+        ]
+        p17_spec = ScorecardSpec(
+            title="ANM Phase 17 — Async SRAC & Final-Layer Flush Law",
+            subtitle="RTX 4060 8 GB · 3 Memory Tiers (10.6 → 18.6 GB) · Exact -b 1 -ub 1 KLD (4 chunks, 0 fabricated figures)",
+            footnote="Sources: exp17_1_srac_gate1_kld.json, exp17_2_async_srac_bench.json · On T1/T2 RAM-resident models P15 ColdSkip CS=0 leads due to Windows WDDM host-callback tax; on T3 Q4_K_M 18.6 GB SRAC hits 23.76/30.36 tok/s.",
+            columns=cols17,
+            rows=tuple(p17_rows),
+            featured_col=0,
+        )
+        written.append(render_scorecard_png(p17_spec, out_dir / "anm_phase17_srac_scorecard.png", monochrome=True))
+
+    # ---- Scorecard 10: Phase 18 — ANM-v10 4-Tier Ablation & Official HumanEval/0..99 (Monochrome) ----
+    p18 = _load_json(root / "results" / "phase18" / "exp18_v10_ablation.json")
+    he_st = _load_json(root / "results" / "phase18" / "humaneval_100_stock_top8.json")
+    he_v9 = _load_json(root / "results" / "phase18" / "humaneval_100_anm_v9_coldskip.json")
+    he_v10 = _load_json(root / "results" / "phase18" / "humaneval_100_anm_v10_best.json")
+    if p18 and p18.get("live") and he_st and he_v9 and he_v10:
+        r18_l = p18.get("live", [])
+        r18_k = p18.get("kld", [])
+        r18_c = p18.get("ctx25k", [])
+
+        def _l18(lbl: str) -> str:
+            v = _find_by(r18_l, "label", lbl).get("avg_tps")
+            return f"{float(v):.2f}" if v is not None else "—"
+
+        def _k18(lbl: str, field: str = "mean_kld") -> str:
+            v = _find_by(r18_k, "label", lbl).get(field)
+            if v is None:
+                return "—"
+            return f"{float(v):.2f}%" if field == "same_top1_pct" else f"{float(v):.4f}"
+
+        def _c25(lbl: str) -> str:
+            d = _find_by(r18_c, "label", lbl)
+            if d.get("error"):
+                return "timeout (420s)"
+            v = d.get("decode_tps_short")
+            nd = "OK" if d.get("needle_found") else "FAIL"
+            return f"{float(v):.2f} ({nd})" if v is not None else "—"
+
+        s_st = he_st.get("summary", {})
+        s_v9 = he_v9.get("summary", {})
+        s_v10 = he_v10.get("summary", {})
+        eb_st = s_st.get("error_breakdown", {})
+        eb_v9 = s_v9.get("error_breakdown", {})
+        eb_v10 = s_v10.get("error_breakdown", {})
+
+        def _eb(eb: dict) -> str:
+            return f"syn={eb.get('syntax', 0)} asr={eb.get('assertion', 0)} rt={eb.get('runtime', 0)}"
+
+        p18_rows = [
+            ScorecardRow(
+                "HumanEval/0..99\n(Coder-30B IQ2_M)",
+                "Pass@1 (Official Unit Tests)",
+                "pass % ↑",
+                (
+                    f"{s_v10.get('passed_count', 0)}/{s_v10.get('total', 100)} ({s_v10.get('pass_at_1_pct', 0):.1f}%)",
+                    f"{s_v9.get('passed_count', 0)}/{s_v9.get('total', 100)} ({s_v9.get('pass_at_1_pct', 0):.1f}%)",
+                    "—",
+                    "—",
+                    f"{s_st.get('passed_count', 0)}/{s_st.get('total', 100)} ({s_st.get('pass_at_1_pct', 0):.1f}%)",
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "HumanEval/0..99\n(Coder-30B IQ2_M)",
+                "Avg Decode Speed (N=100)",
+                "tok/s ↑",
+                (
+                    f"{s_v10.get('avg_decode_tps', 0):.2f}",
+                    f"{s_v9.get('avg_decode_tps', 0):.2f}",
+                    "—",
+                    "—",
+                    f"{s_st.get('avg_decode_tps', 0):.2f}",
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "HumanEval/0..99\n(Coder-30B IQ2_M)",
+                "Avg / Median TTFT",
+                "ms ↓",
+                (
+                    f"{s_v10.get('avg_ttft_ms', 0):.1f} / {s_v10.get('median_ttft_ms', 0):.1f}",
+                    f"{s_v9.get('avg_ttft_ms', 0):.1f} / {s_v9.get('median_ttft_ms', 0):.1f}",
+                    "—",
+                    "—",
+                    f"{s_st.get('avg_ttft_ms', 0):.1f} / {s_st.get('median_ttft_ms', 0):.1f}",
+                ),
+                "lower",
+            ),
+            ScorecardRow(
+                "HumanEval/0..99\n(Coder-30B IQ2_M)",
+                "Total Wall Time (100 probs)",
+                "seconds ↓",
+                (
+                    f"{s_v10.get('total_wall_s', 0):.1f}s",
+                    f"{s_v9.get('total_wall_s', 0):.1f}s",
+                    "—",
+                    "—",
+                    f"{s_st.get('total_wall_s', 0):.1f}s",
+                ),
+                "lower",
+            ),
+            ScorecardRow(
+                "HumanEval/0..99\n(Coder-30B IQ2_M)",
+                "Failure Breakdown (0 timeouts)",
+                "errors",
+                (_eb(eb_v10), _eb(eb_v9), "—", "—", _eb(eb_st)),
+                "none",
+            ),
+            ScorecardRow(
+                "Stage 2 Live\n(4 Memory Tiers)",
+                "Qwen3.5-35B IQ2_M (10.6 GB)",
+                "avg tok/s ↑",
+                (
+                    _l18("Qwen35_35B_IQ2M_ANM_v10_Mass0.90_Bookend2_CS0"),
+                    _l18("Qwen35_35B_IQ2M_ANM_v9_ColdSkip0.10_CS0"),
+                    _l18("Qwen35_35B_IQ2M_ANM_v10_Mass0.95_Bookend2_CS0"),
+                    _l18("Qwen35_35B_IQ2M_DirectSplit_ColdSkip0.10_CS0.5"),
+                    _l18("Qwen35_35B_IQ2M_Stock_Top8_CS0"),
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "Stage 2 Live\n(4 Memory Tiers)",
+                "Qwen3-Coder-30B IQ2_M (10.1 GB)",
+                "avg tok/s ↑",
+                (
+                    _l18("Qwen3_Coder_30B_IQ2M_ANM_v10_Mass0.90_Bookend2_CS0"),
+                    _l18("Qwen3_Coder_30B_IQ2M_ANM_v9_ColdSkip0.10_CS0"),
+                    _l18("Qwen3_Coder_30B_IQ2M_ANM_v10_Mass0.95_Bookend2_CS0"),
+                    _l18("Qwen3_Coder_30B_IQ2M_DirectSplit_ColdSkip0.10_CS0.5"),
+                    _l18("Qwen3_Coder_30B_IQ2M_Stock_Top8_CS0"),
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "Stage 2 Live\n(4 Memory Tiers)",
+                "Qwen3-30B IQ3_XXS (12.9 GB)",
+                "avg tok/s ↑",
+                (
+                    _l18("Qwen3_30B_IQ3XXS_ANM_v10_Mass0.90_Bookend2_CS0"),
+                    _l18("Qwen3_30B_IQ3XXS_ANM_v9_ColdSkip0.10_CS0"),
+                    _l18("Qwen3_30B_IQ3XXS_ANM_v10_Mass0.95_Bookend2_CS0"),
+                    _l18("Qwen3_30B_IQ3XXS_DirectSplit_ColdSkip0.10_CS0.5"),
+                    _l18("Qwen3_30B_IQ3XXS_Stock_Top8_CS0"),
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "Stage 2 Live\n(4 Memory Tiers)",
+                "Qwen3-30B Q4_K_M (18.6 GB)",
+                "avg tok/s ↑",
+                (
+                    _l18("Qwen3_30B_Q4KM_ANM_v10_Mass0.90_Bookend2_CS0"),
+                    _l18("Qwen3_30B_Q4KM_ANM_v9_ColdSkip0.10_CS0"),
+                    _l18("Qwen3_30B_Q4KM_ANM_v10_Mass0.95_Bookend2_CS0"),
+                    _l18("Qwen3_30B_Q4KM_DirectSplit_ColdSkip0.10_CS0.5"),
+                    _l18("Qwen3_30B_Q4KM_Stock_Top8_CS0"),
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "Stage 2 -ub 1 KLD\nvs Stock Top-8",
+                "Q3.5-35B IQ2_M Mean KLD",
+                "nats ↓",
+                (
+                    _k18("Qwen35_35B_IQ2M_ANM_v10_Mass0.90_Bookend2_CS0"),
+                    _k18("Qwen35_35B_IQ2M_ANM_v9_ColdSkip0.10_CS0"),
+                    _k18("Qwen35_35B_IQ2M_ANM_v10_Mass0.95_Bookend2_CS0"),
+                    _k18("Qwen35_35B_IQ2M_DirectSplit_ColdSkip0.10_CS0.5"),
+                    "0.0000 (ref)",
+                ),
+                "lower",
+            ),
+            ScorecardRow(
+                "Stage 2 -ub 1 KLD\nvs Stock Top-8",
+                "Q3-Coder-30B Mean KLD",
+                "nats ↓",
+                (
+                    _k18("Qwen3_Coder_30B_IQ2M_ANM_v10_Mass0.90_Bookend2_CS0"),
+                    _k18("Qwen3_Coder_30B_IQ2M_ANM_v9_ColdSkip0.10_CS0"),
+                    _k18("Qwen3_Coder_30B_IQ2M_ANM_v10_Mass0.95_Bookend2_CS0"),
+                    _k18("Qwen3_Coder_30B_IQ2M_DirectSplit_ColdSkip0.10_CS0.5"),
+                    "0.0000 (ref)",
+                ),
+                "lower",
+            ),
+            ScorecardRow(
+                "Stage 2 -ub 1 KLD\nvs Stock Top-8",
+                "Q3-Coder-30B Same Top-1 Token",
+                "exact % ↑",
+                (
+                    _k18("Qwen3_Coder_30B_IQ2M_ANM_v10_Mass0.90_Bookend2_CS0", "same_top1_pct"),
+                    _k18("Qwen3_Coder_30B_IQ2M_ANM_v9_ColdSkip0.10_CS0", "same_top1_pct"),
+                    _k18("Qwen3_Coder_30B_IQ2M_ANM_v10_Mass0.95_Bookend2_CS0", "same_top1_pct"),
+                    _k18("Qwen3_Coder_30B_IQ2M_DirectSplit_ColdSkip0.10_CS0.5", "same_top1_pct"),
+                    "100.00% (ref)",
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "Stage 2 -ub 1 KLD\nvs Stock Top-8",
+                "Q3-30B Q4_K_M Mean KLD",
+                "nats ↓",
+                (
+                    _k18("Qwen3_30B_Q4KM_ANM_v10_Mass0.90_Bookend2_CS0"),
+                    _k18("Qwen3_30B_Q4KM_ANM_v9_ColdSkip0.10_CS0"),
+                    _k18("Qwen3_30B_Q4KM_ANM_v10_Mass0.95_Bookend2_CS0"),
+                    _k18("Qwen3_30B_Q4KM_DirectSplit_ColdSkip0.10_CS0.5"),
+                    "0.0000 (ref)",
+                ),
+                "lower",
+            ),
+            ScorecardRow(
+                "25K Long Context\n(Needle Recall)",
+                "Q3.5-35B / Q3-Coder Decode",
+                "tok/s (needle)",
+                (
+                    f"{_c25('Qwen35_35B_IQ2M_ANM_v10_Mass0.90_Bookend2_CS0_25K')} / {_c25('Qwen3_Coder_30B_IQ2M_ANM_v10_Mass0.90_Bookend2_CS0_25K')}",
+                    f"{_c25('Qwen35_35B_IQ2M_ANM_v9_ColdSkip0.10_CS0_25K')} / {_c25('Qwen3_Coder_30B_IQ2M_ANM_v9_ColdSkip0.10_CS0_25K')}",
+                    "—",
+                    "—",
+                    f"{_c25('Qwen35_35B_IQ2M_Stock_Top8_CS0_25K')} / {_c25('Qwen3_Coder_30B_IQ2M_Stock_Top8_CS0_25K')}",
+                ),
+                "none",
+            ),
+        ]
+        p18_spec = ScorecardSpec(
+            title="ANM Phase 18 — ANM-v10 Ablation & HumanEval/0..99",
+            subtitle="RTX 4060 8 GB · Fair parity (temp=0.0, seed=42, Q4_0 KV, NO DFlash) · Real OpenAI HumanEval/0..99 (N=100)",
+            footnote="Sources: exp18_v10_ablation.json, humaneval_100_{stock_top8,anm_v9_coldskip,anm_v10_best}.json · Q4_K_M 25K: Stock=4.00 tok/s (OK), v9/v10 timed out at 420s HTTP cap.",
+            columns=(
+                "ANM-v10 Best\n(Mass0.90+Bk2)",
+                "ANM-v9 ColdSkip\n(min_w=0.10)",
+                "ANM-v10 Strict\n(Mass0.95+Bk2)",
+                "Fix 17B Direct\nSplit (CS=0.5)",
+                "Stock Top-8\n(Baseline)",
+            ),
+            rows=tuple(p18_rows),
+            featured_col=0,
+        )
+        written.append(render_scorecard_png(p18_spec, out_dir / "anm_phase18_humaneval100_v10_scorecard.png", monochrome=True))
+
+    # --- Phase 19: ANM-v11 SpecCache & SpecGate v2 (Dual GPU Router-Mass + Logit Gate) ---
+    p19_sg = root / "results" / "phase19" / "exp19_2_specgate_bench.json"
+    p19_sc = root / "results" / "phase19" / "exp19_1_speccache_gate.json"
+    p19_he_v1 = root / "results" / "phase19" / "humaneval_100_anm_v11_specgate_v1_080.json"
+    p19_he_v2 = root / "results" / "phase19" / "humaneval_100_anm_v11_specgate_v2_100.json"
+    if p19_sg.exists() and p19_he_v2.exists():
+        sg_data = json.loads(p19_sg.read_text(encoding="utf-8"))
+        live19 = sg_data.get("live", {})
+        kld19 = sg_data.get("kld", {})
+        sc_data = json.loads(p19_sc.read_text(encoding="utf-8")) if p19_sc.exists() else {}
+
+        def _l19(tier: str, cfg: str) -> str:
+            r = (live19.get(tier) or {}).get(cfg) or {}
+            if not r or "error" in r:
+                return "—"
+            sp = r.get("speedup_vs_stock")
+            avg = float(r.get("avg_tok_s", 0.0))
+            pk = float(r.get("peak_tok_s", 0.0))
+            if cfg == "Stock_Top8":
+                return f"{avg:.2f} (1.00×)"
+            if sp:
+                return f"{avg:.2f} ({sp:.2f}× · pk {pk:.1f})"
+            return f"{avg:.2f} (pk {pk:.1f})"
+
+        def _k19(tier: str, cfg: str, field: str = "mean_kld") -> str:
+            r = (kld19.get(tier) or {}).get(cfg) or {}
+            v = r.get(field)
+            if v is None:
+                return "—"
+            if field == "same_top1_pct":
+                return f"{float(v):.2f}%"
+            return f"{float(v):.4f}"
+
+        he_stock_d = json.loads((root / "results" / "phase18" / "humaneval_100_stock_top8.json").read_text(encoding="utf-8"))
+        he_v9_d = json.loads((root / "results" / "phase18" / "humaneval_100_anm_v9_coldskip.json").read_text(encoding="utf-8"))
+        he_v1_d = json.loads(p19_he_v1.read_text(encoding="utf-8")) if p19_he_v1.exists() else {}
+        he_v2_d = json.loads(p19_he_v2.read_text(encoding="utf-8"))
+
+        def _he_pass(d: dict) -> str:
+            s = d.get("summary") or {}
+            if not s:
+                return "—"
+            return f"{s['passed_count']}/{s['total']} ({s['pass_at_1_pct']:.1f}%)"
+
+        def _he_tps(d: dict) -> str:
+            s = d.get("summary") or {}
+            if not s:
+                return "—"
+            return f"{s['avg_decode_tps']:.2f} tok/s ({s['total_wall_s']:.0f}s)"
+
+        def _he_err(d: dict) -> str:
+            eb = (d.get("summary") or {}).get("error_breakdown") or {}
+            if not eb:
+                return "—"
+            return f"{eb.get('syntax', 0)} syn / {eb.get('assertion', 0)} asr / {eb.get('runtime', 0)} rt"
+
+        sc_k6 = (sc_data.get("sweep_coder") or {}).get("SpecCache_K6_p0.4") or {}
+        sc_k8 = (sc_data.get("sweep_coder") or {}).get("SpecCache_K8_p0.4") or {}
+        sc_note = (
+            f"SpecCache zero-VRAM draft: K=6 acc={sc_k6.get('accept_rate_pct')}% len={sc_k6.get('mean_acc_len')}, "
+            f"K=8 len={sc_k8.get('mean_acc_len')} (+24 KB VRAM)."
+            if sc_k6
+            else ""
+        )
+
+        p19_rows = [
+            ScorecardRow(
+                "HumanEval/0..99\n(Qwen3-Coder 30B)",
+                "Official pass@1 (N=100)",
+                "unit tests ↑",
+                (
+                    _he_pass(he_v2_d),
+                    "—",
+                    "—",
+                    _he_pass(he_v1_d),
+                    _he_pass(he_v9_d),
+                    _he_pass(he_stock_d),
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "HumanEval/0..99\n(Qwen3-Coder 30B)",
+                "Avg Decode Speed & Wall",
+                "tok/s ↑",
+                (
+                    _he_tps(he_v2_d),
+                    "—",
+                    "—",
+                    _he_tps(he_v1_d),
+                    _he_tps(he_v9_d),
+                    _he_tps(he_stock_d),
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "HumanEval/0..99\n(Qwen3-Coder 30B)",
+                "Error Breakdown",
+                "syn/asr/rt ↓",
+                (
+                    _he_err(he_v2_d),
+                    "—",
+                    "—",
+                    _he_err(he_v1_d),
+                    _he_err(he_v9_d),
+                    _he_err(he_stock_d),
+                ),
+                "none",
+            ),
+            ScorecardRow(
+                "5-Model Multi-Arch\nLive Decode",
+                "Qwen3-30B Q4_K_M (17.3G NVMe)",
+                "avg tok/s ↑",
+                (
+                    "—",
+                    _l19("Qwen3_30B_Q4KM", "SpecGate_0.80_ColdSkip0.10"),
+                    _l19("Qwen3_30B_Q4KM", "SpecGate_0.65_S24"),
+                    _l19("Qwen3_30B_Q4KM", "SpecGate_0.80_S16"),
+                    _l19("Qwen3_30B_Q4KM", "ANM_v9_ColdSkip0.10"),
+                    _l19("Qwen3_30B_Q4KM", "Stock_Top8"),
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "5-Model Multi-Arch\nLive Decode",
+                "Qwen3-30B IQ3_XXS (12.0G RAM)",
+                "avg tok/s ↑",
+                (
+                    "—",
+                    _l19("Qwen3_30B_IQ3XXS", "SpecGate_0.80_ColdSkip0.10"),
+                    _l19("Qwen3_30B_IQ3XXS", "SpecGate_0.65_S24"),
+                    _l19("Qwen3_30B_IQ3XXS", "SpecGate_0.80_S16"),
+                    _l19("Qwen3_30B_IQ3XXS", "ANM_v9_ColdSkip0.10"),
+                    _l19("Qwen3_30B_IQ3XXS", "Stock_Top8"),
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "5-Model Multi-Arch\nLive Decode",
+                "GLM-4.7-Flash IQ2_M (MLA MoE)",
+                "avg tok/s ↑",
+                (
+                    "—",
+                    _l19("GLM47_Flash_IQ2M", "SpecGate_0.80_ColdSkip0.10"),
+                    _l19("GLM47_Flash_IQ2M", "SpecGate_0.65_S24"),
+                    _l19("GLM47_Flash_IQ2M", "SpecGate_0.80_S16"),
+                    _l19("GLM47_Flash_IQ2M", "ANM_v9_ColdSkip0.10"),
+                    _l19("GLM47_Flash_IQ2M", "Stock_Top8"),
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "5-Model Multi-Arch\nLive Decode",
+                "Qwen3-Coder-30B IQ2_M",
+                "avg tok/s ↑",
+                (
+                    "—",
+                    _l19("Qwen3_Coder_30B_IQ2M", "SpecGate_0.80_ColdSkip0.10"),
+                    _l19("Qwen3_Coder_30B_IQ2M", "SpecGate_0.65_S24"),
+                    _l19("Qwen3_Coder_30B_IQ2M", "SpecGate_0.80_S16"),
+                    _l19("Qwen3_Coder_30B_IQ2M", "ANM_v9_ColdSkip0.10"),
+                    _l19("Qwen3_Coder_30B_IQ2M", "Stock_Top8"),
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "5-Model Multi-Arch\nLive Decode",
+                "Qwen3.5-35B IQ2_M (DeltaNet)",
+                "avg tok/s ↑",
+                (
+                    "—",
+                    _l19("Qwen35_35B_IQ2M", "SpecGate_0.80_ColdSkip0.10"),
+                    _l19("Qwen35_35B_IQ2M", "SpecGate_0.65_S24"),
+                    _l19("Qwen35_35B_IQ2M", "SpecGate_0.80_S16"),
+                    _l19("Qwen35_35B_IQ2M", "ANM_v9_ColdSkip0.10"),
+                    _l19("Qwen35_35B_IQ2M", "Stock_Top8"),
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "Exact -b 1 KLD\nvs Stock Top-8",
+                "Q3-Coder-30B KLD / Top-1",
+                "nats ↓ / % ↑",
+                (
+                    "—",
+                    f"{_k19('Qwen3_Coder_30B_IQ2M', 'SpecGate_0.80_ColdSkip0.10')} / {_k19('Qwen3_Coder_30B_IQ2M', 'SpecGate_0.80_ColdSkip0.10', 'same_top1_pct')}",
+                    f"{_k19('Qwen3_Coder_30B_IQ2M', 'SpecGate_0.65_S24')} / {_k19('Qwen3_Coder_30B_IQ2M', 'SpecGate_0.65_S24', 'same_top1_pct')}",
+                    f"{_k19('Qwen3_Coder_30B_IQ2M', 'SpecGate_0.80_S16')} / {_k19('Qwen3_Coder_30B_IQ2M', 'SpecGate_0.80_S16', 'same_top1_pct')}",
+                    f"{_k19('Qwen3_Coder_30B_IQ2M', 'ANM_v9_ColdSkip0.10')} / {_k19('Qwen3_Coder_30B_IQ2M', 'ANM_v9_ColdSkip0.10', 'same_top1_pct')}",
+                    "0.0000 / 100%",
+                ),
+                "none",
+            ),
+            ScorecardRow(
+                "Exact -b 1 KLD\nvs Stock Top-8",
+                "GLM-4.7-Flash KLD / Top-1",
+                "nats ↓ / % ↑",
+                (
+                    "—",
+                    f"{_k19('GLM47_Flash_IQ2M', 'SpecGate_0.80_ColdSkip0.10')} / {_k19('GLM47_Flash_IQ2M', 'SpecGate_0.80_ColdSkip0.10', 'same_top1_pct')}",
+                    f"{_k19('GLM47_Flash_IQ2M', 'SpecGate_0.65_S24')} / {_k19('GLM47_Flash_IQ2M', 'SpecGate_0.65_S24', 'same_top1_pct')}",
+                    f"{_k19('GLM47_Flash_IQ2M', 'SpecGate_0.80_S16')} / {_k19('GLM47_Flash_IQ2M', 'SpecGate_0.80_S16', 'same_top1_pct')}",
+                    f"{_k19('GLM47_Flash_IQ2M', 'ANM_v9_ColdSkip0.10')} / {_k19('GLM47_Flash_IQ2M', 'ANM_v9_ColdSkip0.10', 'same_top1_pct')}",
+                    "0.0000 / 100%",
+                ),
+                "none",
+            ),
+        ]
+        p19_spec = ScorecardSpec(
+            title="ANM Phase 19 — ANM-v11 SpecGate v1/v2 & Multi-Arch Proof",
+            subtitle="RTX 4060 8 GB · Zero-VRAM GPU Router-Mass + Logit Gate (+48 KB VRAM) · Exact Config Parity per Column",
+            footnote=(
+                f"Sources: results/phase19/{{exp19_1_speccache_gate,exp19_2_specgate_bench,humaneval_100_anm_v11_specgate_*}}.json · "
+                f"SpecGate 0.90 KLD: Q3-Coder 0.0315/92.35%, GLM-4.7 0.0580/89.02% · {sc_note}"
+            ),
+            columns=(
+                "SpecGate v2 Dual\n(Mass0.85+Logit0.80)",
+                "SpecGate v1\n(0.80+ColdSkip0.10)",
+                "SpecGate v1\n(0.65 Exact-FB)",
+                "SpecGate v1\n(0.80 Exact-FB)",
+                "ANM-v9 ColdSkip\n(min_w=0.10)",
+                "Stock Top-8\n(Baseline)",
+            ),
+            rows=tuple(p19_rows),
+            featured_col=0,
+        )
+        written.append(render_scorecard_png(p19_spec, out_dir / "anm_phase19_speccache_specgate_scorecard.png", monochrome=True))
+
+    # ── Phase 20: Theory 1 (ANM-DualGraph + SurgicalGate) & Theory 2 (ANM-v12 ColdShadow) ──
+    p20_t1_path = root / "results" / "phase20" / "exp20_1_theory1_surgicalgate.json"
+    p20_t2_path = root / "results" / "phase20" / "exp20_3_theory2_coldshadow_bench.json"
+    if p20_t1_path.exists() and p20_t2_path.exists():
+        d20_1 = _load_json(p20_t1_path)
+        d20_2 = _load_json(p20_t2_path)
+        s1 = d20_1.get("speed", {})
+        k1 = d20_1.get("kld", {})
+        s2 = d20_2.get("speed", {})
+        k2 = d20_2.get("kld_vs_q4km", {})
+
+        def _t1_tps(m: str, cfg: str) -> str:
+            c = s1.get(m, {}).get(cfg, {})
+            if not c.get("ok"):
+                return "—"
+            return f"{c['warm_tps']:.2f} (avg {c['avg_tps']:.2f})"
+
+        def _t1_kld(m: str, cfg: str) -> str:
+            c = k1.get(m, {}).get(cfg, {})
+            if "mean_kld" not in c:
+                return "—"
+            return f"{c['mean_kld']:.4f} / {c['same_top1_pct']:.2f}%"
+
+        def _t1_skip(m: str, cfg: str) -> str:
+            t = s1.get(m, {}).get(cfg, {}).get("telemetry", {})
+            if not t:
+                return "—"
+            sk = t.get("surg_skipped_pct", 0.0)
+            dr = t.get("dual_reuses", 0)
+            dt = t.get("dual_total", 0)
+            if sk > 0:
+                return f"{sk:.1f}% skip"
+            if dt > 0:
+                return f"{dr}/{dt} reuse"
+            return "0%"
+
+        t1_cfgs = (
+            "T1C_Dual_Surgical_0.75_Conf",
+            "T1B_Dual_Surgical_0.80",
+            "T1A_DualGraph_Only",
+            "SpecGate_v2_Base",
+        )
+        t1_rows = (
+            ScorecardRow(
+                "Multi-Arch Live\nDecode (Warm)",
+                "Qwen3.5-35B IQ2_M (DeltaNet)",
+                "warm (avg) tok/s ↑",
+                tuple(_t1_tps("Qwen35_35B_IQ2M", c) for c in t1_cfgs),
+                "higher",
+            ),
+            ScorecardRow(
+                "Multi-Arch Live\nDecode (Warm)",
+                "Qwen3-Coder-30B IQ2_M",
+                "warm (avg) tok/s ↑",
+                tuple(_t1_tps("Qwen3_Coder_30B_IQ2M", c) for c in t1_cfgs),
+                "higher",
+            ),
+            ScorecardRow(
+                "Multi-Arch Live\nDecode (Warm)",
+                "GLM-4.7-Flash IQ2_M (MLA MoE)",
+                "warm (avg) tok/s ↑",
+                tuple(_t1_tps("GLM47_Flash_IQ2M", c) for c in t1_cfgs),
+                "higher",
+            ),
+            ScorecardRow(
+                "Multi-Arch Live\nDecode (Warm)",
+                "Qwen3-30B Q4_K_M (17.3G NVMe)",
+                "warm (avg) tok/s ↑",
+                tuple(_t1_tps("Qwen3_30B_Q4KM", c) for c in t1_cfgs),
+                "higher",
+            ),
+            ScorecardRow(
+                "Exact -b 1 KLD\nvs Stock Top-8",
+                "Qwen3-Coder-30B KLD / Top-1",
+                "nats ↓ / % ↑",
+                tuple(_t1_kld("Qwen3_Coder_30B_IQ2M", c) for c in t1_cfgs),
+                "none",
+            ),
+            ScorecardRow(
+                "Exact -b 1 KLD\nvs Stock Top-8",
+                "GLM-4.7-Flash KLD / Top-1",
+                "nats ↓ / % ↑",
+                tuple(_t1_kld("GLM47_Flash_IQ2M", c) for c in t1_cfgs),
+                "none",
+            ),
+            ScorecardRow(
+                "C++ Telemetry\n(Qwen3.5-35B)",
+                "Graph Reuse / Surgical Skip",
+                "layers skipped ↑",
+                tuple(_t1_skip("Qwen35_35B_IQ2M", c) for c in t1_cfgs),
+                "none",
+            ),
+        )
+        p20_t1_spec = ScorecardSpec(
+            title="ANM Phase 20A — Theory 1: ANM-DualGraph & SurgicalGate",
+            subtitle="RTX 4060 8 GB · Zero-Hardcoding C++ Engine Across 4 MoE Families (qwen3moe, qwen35moe, glm4moe, NVMe Q4_K_M)",
+            footnote="Source: results/phase20/exp20_1_theory1_surgicalgate.json · DualGraph adds +0–6 MiB VRAM (99.8% reuse); SurgicalGate skips 50–78% layers & reduces KLD.",
+            columns=(
+                "T1C Dual+Surg 0.75\n(+Surgical Conf)",
+                "T1B Dual+Surg 0.80\n(Exact Conf FB)",
+                "T1A DualGraph\n(Bit-Exact 0 Loss)",
+                "SpecGate v2 Base\n(Phase 19 Ref)",
+            ),
+            rows=t1_rows,
+            featured_col=0,
+        )
+
+        stock_warm = s2.get("Stock_Q4KM_NVMe", {}).get("warm_tps", 1.0)
+        t2_spd_cfgs = (
+            "T1_T2_AutoQ2K_P6_CachedBoot",
+            "T2_ColdShadow_IQ2M_Exact_P6",
+            "T2_ColdShadow_IQ2M_Exact_P0",
+            None,
+            "Stock_Q4KM_NVMe",
+        )
+        t2_kld_cfgs = (
+            None,
+            "T2_ColdShadow_IQ2M_Exact_P6",
+            "T2_ColdShadow_IQ2M_Exact_P0",
+            "Pure_IQ2M_Stock",
+            "REF",
+        )
+
+        def _t2_s(cfg: Optional[str], field: str, fmt: str = "{:.2f}") -> str:
+            if not cfg or cfg not in s2:
+                return "—"
+            return fmt.format(s2[cfg][field])
+
+        def _t2_mult(cfg: Optional[str]) -> str:
+            if not cfg or cfg not in s2:
+                return "—"
+            if cfg == "Stock_Q4KM_NVMe":
+                return "1.00× (ref)"
+            return f"{s2[cfg]['warm_tps'] / stock_warm:.2f}×"
+
+        def _t2_k(cfg: Optional[str], field: str, fmt: str = "{:.4f}") -> str:
+            if cfg is None:
+                return "—"
+            if cfg == "REF":
+                if field == "mean_kld":
+                    return "0.0000 (ref)"
+                if field == "same_top1_pct":
+                    return "100.00% (ref)"
+                return f"{k2.get('Ref_Q4KM_PPL', 0.0):.3f} (ref)"
+            if cfg not in k2:
+                return "—"
+            return fmt.format(k2[cfg][field])
+
+        t2_rows = (
+            ScorecardRow(
+                "NVMe Overflow\n17.3 GB on 8 GB GPU",
+                "Warm Decode Throughput",
+                "warm tok/s ↑",
+                tuple(_t2_s(c, "warm_tps") for c in t2_spd_cfgs),
+                "higher",
+            ),
+            ScorecardRow(
+                "NVMe Overflow\n17.3 GB on 8 GB GPU",
+                "Peak / Avg Decode",
+                "peak (avg) tok/s ↑",
+                tuple(
+                    f"{s2[c]['peak_tps']:.2f} ({s2[c]['avg_tps']:.2f})" if c and c in s2 else "—"
+                    for c in t2_spd_cfgs
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "NVMe Overflow\n17.3 GB on 8 GB GPU",
+                "Warm Speedup vs Stock Q4_K_M",
+                "multiplier ↑",
+                tuple(_t2_mult(c) for c in t2_spd_cfgs),
+                "higher",
+            ),
+            ScorecardRow(
+                "Resource Footprint\n(Zero Extra VRAM)",
+                "Peak GPU VRAM / Boot Time",
+                "MiB ↓ / s",
+                tuple(
+                    f"{s2[c]['vram_peak_mib']} MiB / {s2[c]['boot_s']:.1f}s" if c and c in s2 else "—"
+                    for c in t2_spd_cfgs
+                ),
+                "lower",
+            ),
+            ScorecardRow(
+                "Exact -b 1 Quality\nvs Stock Q4_K_M",
+                "KL Divergence (vs Q4_K_M)",
+                "nats ↓",
+                tuple(_t2_k(c, "mean_kld", "{:.4f}") for c in t2_kld_cfgs),
+                "lower",
+            ),
+            ScorecardRow(
+                "Exact -b 1 Quality\nvs Stock Q4_K_M",
+                "Top-1 Token Match (vs Q4_K_M)",
+                "% ↑",
+                tuple(_t2_k(c, "same_top1_pct", "{:.2f}%") for c in t2_kld_cfgs),
+                "higher",
+            ),
+            ScorecardRow(
+                "Exact -b 1 Quality\nvs Stock Q4_K_M",
+                "WikiText-2 Perplexity",
+                "PPL ↓",
+                tuple(_t2_k(c, "mean_ppl", "{:.3f}") for c in t2_kld_cfgs),
+                "lower",
+            ),
+        )
+        p20_t2_spec = ScorecardSpec(
+            title="ANM Phase 20B — Theory 2: ANM-v12 ColdShadow Dual-Precision",
+            subtitle="Qwen3-30B-A3B Q4_K_M (17.3 GB NVMe) on RTX 4060 8 GB · Hot Q4 VRAM + Cold 2-Bit RAM/VRAM Shadow + Hot Promotion",
+            footnote=(
+                "Source: results/phase20/exp20_3_theory2_coldshadow_bench.json · "
+                "Lab (exp20_2): Centroid=3.12% noise, Whitened SVD r=64 cos=0.44–0.53, 2-bit Shadow cos=0.79–0.91 · "
+                "AutoQ2K 1st build: 250.9s once, cached boot: 11.8s."
+            ),
+            columns=(
+                "T1+T2 AutoQ2K P6\n(1-File Universal)",
+                "T2 Shadow IQ2M P6\n(Exact Top-8)",
+                "T2 Shadow IQ2M P0\n(Exact Top-8)",
+                "Pure IQ2_M\n(Stock Quant)",
+                "Stock Q4_K_M\n(NVMe Baseline)",
+            ),
+            rows=t2_rows,
+            featured_col=0,
+        )
+
+        p20_a_tmp = out_dir / "_tmp_p20a.png"
+        p20_b_tmp = out_dir / "_tmp_p20b.png"
+        render_scorecard_png(p20_t1_spec, p20_a_tmp, monochrome=True)
+        render_scorecard_png(p20_t2_spec, p20_b_tmp, monochrome=True)
+        img_a = Image.open(p20_a_tmp)
+        img_b = Image.open(p20_b_tmp)
+        out_w = max(img_a.width, img_b.width)
+        divider_h = 24
+        combined = Image.new("RGB", (out_w, img_a.height + divider_h + img_b.height), "#FFFFFF")
+        combined.paste(img_a, ((out_w - img_a.width) // 2, 0))
+        cdraw = ImageDraw.Draw(combined)
+        cdraw.line([(112, img_a.height + divider_h // 2), (out_w - 112, img_a.height + divider_h // 2)], fill="#D4D4D4", width=2)
+        combined.paste(img_b, ((out_w - img_b.width) // 2, img_a.height + divider_h))
+        p20_out = out_dir / "anm_phase20_theory1_theory2_scorecard.png"
+        combined.save(p20_out, format="PNG", optimize=True)
+        img_a.close()
+        img_b.close()
+        p20_a_tmp.unlink(missing_ok=True)
+        p20_b_tmp.unlink(missing_ok=True)
+        written.append(p20_out)
 
     return written
 

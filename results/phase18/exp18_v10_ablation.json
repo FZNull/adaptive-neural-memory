@@ -1,0 +1,2064 @@
+{
+  "ts": 1798401924.39,
+  "ubatch_kld": 1,
+  "kld_chunks": 4,
+  "live": [
+    {
+      "label": "Qwen35_35B_IQ2M_Stock_Top8_CS0",
+      "tier": "Qwen35_35B_IQ2M",
+      "config": "Stock_Top8_CS0",
+      "cache_mib": 4600,
+      "cpu_share": "0",
+      "env": {},
+      "boot_s": 10.78,
+      "per_prompt": [
+        {
+          "tps": 15.09,
+          "ptps": 4.8,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 20.91
+        },
+        {
+          "tps": 34.47,
+          "ptps": 30.04,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 7.08
+        },
+        {
+          "tps": 44.37,
+          "ptps": 40.58,
+          "prompt_n": 67,
+          "pred_n": 200,
+          "wall_s": 6.14
+        },
+        {
+          "tps": 44.45,
+          "ptps": 57.01,
+          "prompt_n": 47,
+          "pred_n": 200,
+          "wall_s": 5.31
+        }
+      ],
+      "avg_tps": 34.59,
+      "warm_tps": 41.1,
+      "peak_tps": 44.45,
+      "vram_mib": 7023
+    },
+    {
+      "label": "Qwen35_35B_IQ2M_ANM_v9_ColdSkip0.10_CS0",
+      "tier": "Qwen35_35B_IQ2M",
+      "config": "ANM_v9_ColdSkip0.10_CS0",
+      "cache_mib": 4600,
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10"
+      },
+      "boot_s": 4.05,
+      "per_prompt": [
+        {
+          "tps": 50.59,
+          "ptps": 43.77,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 4.78
+        },
+        {
+          "tps": 57.67,
+          "ptps": 81.47,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 3.93
+        },
+        {
+          "tps": 55.86,
+          "ptps": 102.4,
+          "prompt_n": 67,
+          "pred_n": 200,
+          "wall_s": 4.22
+        },
+        {
+          "tps": 61.5,
+          "ptps": 82.58,
+          "prompt_n": 47,
+          "pred_n": 200,
+          "wall_s": 3.81
+        }
+      ],
+      "avg_tps": 56.41,
+      "warm_tps": 58.34,
+      "peak_tps": 61.5,
+      "vram_mib": 7030,
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | sel=240000 | misses=19903 | skipped=13785 (69.3% of misses, 5.7% of all)"
+    },
+    {
+      "label": "Qwen35_35B_IQ2M_DirectSplit_ColdSkip0.10_CS0.5",
+      "tier": "Qwen35_35B_IQ2M",
+      "config": "DirectSplit_ColdSkip0.10_CS0.5",
+      "cache_mib": 4600,
+      "cpu_share": "0.5",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_SRAC_ASYNC": "0"
+      },
+      "boot_s": 4.03,
+      "per_prompt": [
+        {
+          "tps": 46.21,
+          "ptps": 42.19,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 5.19
+        },
+        {
+          "tps": 53.42,
+          "ptps": 84.56,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 4.19
+        },
+        {
+          "tps": 53.59,
+          "ptps": 106.85,
+          "prompt_n": 67,
+          "pred_n": 200,
+          "wall_s": 4.34
+        },
+        {
+          "tps": 52.26,
+          "ptps": 85.0,
+          "prompt_n": 47,
+          "pred_n": 200,
+          "wall_s": 4.36
+        }
+      ],
+      "avg_tps": 51.37,
+      "warm_tps": 53.09,
+      "peak_tps": 53.59,
+      "vram_mib": 7047,
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | sel=240000 | misses=24309 | skipped=16420 (67.5% of misses, 6.8% of all)"
+    },
+    {
+      "label": "Qwen35_35B_IQ2M_ANM_v10_Mass0.90_CS0",
+      "tier": "Qwen35_35B_IQ2M",
+      "config": "ANM_v10_Mass0.90_CS0",
+      "cache_mib": 4600,
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90"
+      },
+      "boot_s": 4.03,
+      "per_prompt": [
+        {
+          "tps": 50.01,
+          "ptps": 43.65,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 4.83
+        },
+        {
+          "tps": 60.1,
+          "ptps": 85.39,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 3.77
+        },
+        {
+          "tps": 61.24,
+          "ptps": 113.82,
+          "prompt_n": 67,
+          "pred_n": 200,
+          "wall_s": 3.84
+        },
+        {
+          "tps": 56.78,
+          "ptps": 93.95,
+          "prompt_n": 47,
+          "pred_n": 200,
+          "wall_s": 4.01
+        }
+      ],
+      "avg_tps": 57.03,
+      "warm_tps": 59.37,
+      "peak_tps": 61.24,
+      "vram_mib": 7046,
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | sel=240000 | misses=17044 | skipped=9200 (54.0% of misses, 3.8% of all)"
+    },
+    {
+      "label": "Qwen35_35B_IQ2M_ANM_v10_Mass0.90_Bookend2_CS0",
+      "tier": "Qwen35_35B_IQ2M",
+      "config": "ANM_v10_Mass0.90_Bookend2_CS0",
+      "cache_mib": 4600,
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8"
+      },
+      "boot_s": 4.06,
+      "per_prompt": [
+        {
+          "tps": 50.78,
+          "ptps": 41.71,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 4.82
+        },
+        {
+          "tps": 60.12,
+          "ptps": 85.87,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 3.77
+        },
+        {
+          "tps": 60.86,
+          "ptps": 112.1,
+          "prompt_n": 67,
+          "pred_n": 200,
+          "wall_s": 3.87
+        },
+        {
+          "tps": 59.29,
+          "ptps": 92.64,
+          "prompt_n": 47,
+          "pred_n": 200,
+          "wall_s": 3.87
+        }
+      ],
+      "avg_tps": 57.76,
+      "warm_tps": 60.09,
+      "peak_tps": 60.86,
+      "vram_mib": 7025,
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | sel=240000 | misses=17149 | skipped=9269 (54.0% of misses, 3.9% of all)"
+    },
+    {
+      "label": "Qwen35_35B_IQ2M_ANM_v10_Mass0.95_Bookend2_CS0",
+      "tier": "Qwen35_35B_IQ2M",
+      "config": "ANM_v10_Mass0.95_Bookend2_CS0",
+      "cache_mib": 4600,
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.95",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8"
+      },
+      "boot_s": 4.04,
+      "per_prompt": [
+        {
+          "tps": 45.53,
+          "ptps": 47.39,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 5.15
+        },
+        {
+          "tps": 51.91,
+          "ptps": 82.49,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 4.31
+        },
+        {
+          "tps": 53.13,
+          "ptps": 97.56,
+          "prompt_n": 67,
+          "pred_n": 200,
+          "wall_s": 4.44
+        },
+        {
+          "tps": 53.42,
+          "ptps": 83.66,
+          "prompt_n": 47,
+          "pred_n": 200,
+          "wall_s": 4.29
+        }
+      ],
+      "avg_tps": 51.0,
+      "warm_tps": 52.82,
+      "peak_tps": 53.42,
+      "vram_mib": 7041,
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | sel=240000 | misses=12960 | skipped=611 (4.7% of misses, 0.3% of all)"
+    },
+    {
+      "label": "Qwen35_35B_IQ2M_ANM_v10_DirectSplit_Mass0.90_Bookend2_CS0.5",
+      "tier": "Qwen35_35B_IQ2M",
+      "config": "ANM_v10_DirectSplit_Mass0.90_Bookend2_CS0.5",
+      "cache_mib": 4600,
+      "cpu_share": "0.5",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8",
+        "ANM_SRAC_ASYNC": "0"
+      },
+      "boot_s": 4.04,
+      "per_prompt": [
+        {
+          "tps": 43.5,
+          "ptps": 41.55,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 5.47
+        },
+        {
+          "tps": 47.18,
+          "ptps": 78.69,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 4.72
+        },
+        {
+          "tps": 53.2,
+          "ptps": 104.49,
+          "prompt_n": 67,
+          "pred_n": 200,
+          "wall_s": 4.38
+        },
+        {
+          "tps": 50.35,
+          "ptps": 89.63,
+          "prompt_n": 47,
+          "pred_n": 200,
+          "wall_s": 4.48
+        }
+      ],
+      "avg_tps": 48.56,
+      "warm_tps": 50.24,
+      "peak_tps": 53.2,
+      "vram_mib": 7049,
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | sel=240000 | misses=19170 | skipped=9988 (52.1% of misses, 4.2% of all)"
+    },
+    {
+      "label": "Qwen3_Coder_30B_IQ2M_Stock_Top8_CS0",
+      "tier": "Qwen3_Coder_30B_IQ2M",
+      "config": "Stock_Top8_CS0",
+      "cache_mib": 4400,
+      "cpu_share": "0",
+      "env": {},
+      "boot_s": 10.75,
+      "per_prompt": [
+        {
+          "tps": 21.39,
+          "ptps": 4.96,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 16.77
+        },
+        {
+          "tps": 51.03,
+          "ptps": 29.59,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 5.23
+        },
+        {
+          "tps": 46.19,
+          "ptps": 42.11,
+          "prompt_n": 65,
+          "pred_n": 200,
+          "wall_s": 5.86
+        },
+        {
+          "tps": 42.65,
+          "ptps": 42.55,
+          "prompt_n": 44,
+          "pred_n": 200,
+          "wall_s": 5.71
+        }
+      ],
+      "avg_tps": 40.31,
+      "warm_tps": 46.62,
+      "peak_tps": 51.03,
+      "vram_mib": 6310
+    },
+    {
+      "label": "Qwen3_Coder_30B_IQ2M_ANM_v9_ColdSkip0.10_CS0",
+      "tier": "Qwen3_Coder_30B_IQ2M",
+      "config": "ANM_v9_ColdSkip0.10_CS0",
+      "cache_mib": 4400,
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10"
+      },
+      "boot_s": 3.72,
+      "per_prompt": [
+        {
+          "tps": 52.79,
+          "ptps": 32.44,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 4.91
+        },
+        {
+          "tps": 63.19,
+          "ptps": 60.84,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 3.81
+        },
+        {
+          "tps": 61.22,
+          "ptps": 89.59,
+          "prompt_n": 65,
+          "pred_n": 200,
+          "wall_s": 3.98
+        },
+        {
+          "tps": 62.69,
+          "ptps": 67.55,
+          "prompt_n": 44,
+          "pred_n": 200,
+          "wall_s": 3.83
+        }
+      ],
+      "avg_tps": 59.97,
+      "warm_tps": 62.37,
+      "peak_tps": 63.19,
+      "vram_mib": 6299,
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | sel=280000 | misses=16986 | skipped=12240 (72.1% of misses, 4.4% of all)"
+    },
+    {
+      "label": "Qwen3_Coder_30B_IQ2M_DirectSplit_ColdSkip0.10_CS0.5",
+      "tier": "Qwen3_Coder_30B_IQ2M",
+      "config": "DirectSplit_ColdSkip0.10_CS0.5",
+      "cache_mib": 4400,
+      "cpu_share": "0.5",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_SRAC_ASYNC": "0"
+      },
+      "boot_s": 3.7,
+      "per_prompt": [
+        {
+          "tps": 42.25,
+          "ptps": 34.84,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 5.77
+        },
+        {
+          "tps": 53.39,
+          "ptps": 62.78,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 4.35
+        },
+        {
+          "tps": 48.77,
+          "ptps": 84.98,
+          "prompt_n": 65,
+          "pred_n": 200,
+          "wall_s": 4.85
+        },
+        {
+          "tps": 46.96,
+          "ptps": 66.11,
+          "prompt_n": 44,
+          "pred_n": 200,
+          "wall_s": 4.91
+        }
+      ],
+      "avg_tps": 47.84,
+      "warm_tps": 49.71,
+      "peak_tps": 53.39,
+      "vram_mib": 6311,
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | sel=280000 | misses=22244 | skipped=15191 (68.3% of misses, 5.4% of all)"
+    },
+    {
+      "label": "Qwen3_Coder_30B_IQ2M_ANM_v10_Mass0.90_CS0",
+      "tier": "Qwen3_Coder_30B_IQ2M",
+      "config": "ANM_v10_Mass0.90_CS0",
+      "cache_mib": 4400,
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90"
+      },
+      "boot_s": 3.69,
+      "per_prompt": [
+        {
+          "tps": 38.77,
+          "ptps": 35.93,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 6.17
+        },
+        {
+          "tps": 57.76,
+          "ptps": 60.22,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 4.1
+        },
+        {
+          "tps": 59.47,
+          "ptps": 90.73,
+          "prompt_n": 65,
+          "pred_n": 200,
+          "wall_s": 4.06
+        },
+        {
+          "tps": 57.56,
+          "ptps": 48.16,
+          "prompt_n": 44,
+          "pred_n": 200,
+          "wall_s": 4.37
+        }
+      ],
+      "avg_tps": 53.39,
+      "warm_tps": 58.26,
+      "peak_tps": 59.47,
+      "vram_mib": 6318,
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | sel=280000 | misses=16834 | skipped=9230 (54.8% of misses, 3.3% of all)"
+    },
+    {
+      "label": "Qwen3_Coder_30B_IQ2M_ANM_v10_Mass0.90_Bookend2_CS0",
+      "tier": "Qwen3_Coder_30B_IQ2M",
+      "config": "ANM_v10_Mass0.90_Bookend2_CS0",
+      "cache_mib": 4400,
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8"
+      },
+      "boot_s": 3.7,
+      "per_prompt": [
+        {
+          "tps": 40.17,
+          "ptps": 34.46,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 6.03
+        },
+        {
+          "tps": 60.15,
+          "ptps": 60.28,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 3.97
+        },
+        {
+          "tps": 57.1,
+          "ptps": 88.66,
+          "prompt_n": 65,
+          "pred_n": 200,
+          "wall_s": 4.22
+        },
+        {
+          "tps": 48.77,
+          "ptps": 63.11,
+          "prompt_n": 44,
+          "pred_n": 200,
+          "wall_s": 4.78
+        }
+      ],
+      "avg_tps": 51.55,
+      "warm_tps": 55.34,
+      "peak_tps": 60.15,
+      "vram_mib": 6322,
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | sel=280000 | misses=19044 | skipped=10043 (52.7% of misses, 3.6% of all)"
+    },
+    {
+      "label": "Qwen3_Coder_30B_IQ2M_ANM_v10_Mass0.95_Bookend2_CS0",
+      "tier": "Qwen3_Coder_30B_IQ2M",
+      "config": "ANM_v10_Mass0.95_Bookend2_CS0",
+      "cache_mib": 4400,
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.95",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8"
+      },
+      "boot_s": 3.7,
+      "per_prompt": [
+        {
+          "tps": 38.29,
+          "ptps": 36.19,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 6.23
+        },
+        {
+          "tps": 50.39,
+          "ptps": 58.34,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 4.62
+        },
+        {
+          "tps": 46.68,
+          "ptps": 56.49,
+          "prompt_n": 65,
+          "pred_n": 200,
+          "wall_s": 5.43
+        },
+        {
+          "tps": 43.9,
+          "ptps": 51.45,
+          "prompt_n": 44,
+          "pred_n": 200,
+          "wall_s": 5.39
+        }
+      ],
+      "avg_tps": 44.81,
+      "warm_tps": 46.99,
+      "peak_tps": 50.39,
+      "vram_mib": 6305,
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | sel=280000 | misses=15510 | skipped=1055 (6.8% of misses, 0.4% of all)"
+    },
+    {
+      "label": "Qwen3_Coder_30B_IQ2M_ANM_v10_DirectSplit_Mass0.90_Bookend2_CS0.5",
+      "tier": "Qwen3_Coder_30B_IQ2M",
+      "config": "ANM_v10_DirectSplit_Mass0.90_Bookend2_CS0.5",
+      "cache_mib": 4400,
+      "cpu_share": "0.5",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8",
+        "ANM_SRAC_ASYNC": "0"
+      },
+      "boot_s": 3.7,
+      "per_prompt": [
+        {
+          "tps": 39.88,
+          "ptps": 34.8,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 6.06
+        },
+        {
+          "tps": 51.26,
+          "ptps": 56.77,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 4.6
+        },
+        {
+          "tps": 47.79,
+          "ptps": 93.62,
+          "prompt_n": 65,
+          "pred_n": 200,
+          "wall_s": 4.86
+        },
+        {
+          "tps": 48.37,
+          "ptps": 58.7,
+          "prompt_n": 44,
+          "pred_n": 200,
+          "wall_s": 4.87
+        }
+      ],
+      "avg_tps": 46.83,
+      "warm_tps": 49.14,
+      "peak_tps": 51.26,
+      "vram_mib": 6292,
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | sel=280000 | misses=17799 | skipped=9441 (53.0% of misses, 3.4% of all)"
+    },
+    {
+      "label": "Qwen3_30B_IQ3XXS_Stock_Top8_CS0",
+      "tier": "Qwen3_30B_IQ3XXS",
+      "config": "Stock_Top8_CS0",
+      "cache_mib": 4600,
+      "cpu_share": "0",
+      "env": {},
+      "boot_s": 7.57,
+      "per_prompt": [
+        {
+          "tps": 16.43,
+          "ptps": 16.72,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 14.33
+        },
+        {
+          "tps": 22.36,
+          "ptps": 19.61,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 10.89
+        },
+        {
+          "tps": 16.5,
+          "ptps": 28.86,
+          "prompt_n": 65,
+          "pred_n": 200,
+          "wall_s": 14.31
+        },
+        {
+          "tps": 19.73,
+          "ptps": 20.69,
+          "prompt_n": 44,
+          "pred_n": 200,
+          "wall_s": 12.21
+        }
+      ],
+      "avg_tps": 18.75,
+      "warm_tps": 19.53,
+      "peak_tps": 22.36,
+      "vram_mib": 6550
+    },
+    {
+      "label": "Qwen3_30B_IQ3XXS_ANM_v9_ColdSkip0.10_CS0",
+      "tier": "Qwen3_30B_IQ3XXS",
+      "config": "ANM_v9_ColdSkip0.10_CS0",
+      "cache_mib": 4600,
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10"
+      },
+      "boot_s": 4.03,
+      "per_prompt": [
+        {
+          "tps": 25.53,
+          "ptps": 15.61,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 10.17
+        },
+        {
+          "tps": 43.95,
+          "ptps": 20.59,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 6.42
+        },
+        {
+          "tps": 30.83,
+          "ptps": 29.92,
+          "prompt_n": 65,
+          "pred_n": 200,
+          "wall_s": 8.63
+        },
+        {
+          "tps": 35.62,
+          "ptps": 21.33,
+          "prompt_n": 44,
+          "pred_n": 200,
+          "wall_s": 7.65
+        }
+      ],
+      "avg_tps": 33.98,
+      "warm_tps": 36.8,
+      "peak_tps": 43.95,
+      "vram_mib": 6531,
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | sel=280000 | misses=26213 | skipped=18206 (69.5% of misses, 6.5% of all)"
+    },
+    {
+      "label": "Qwen3_30B_IQ3XXS_DirectSplit_ColdSkip0.10_CS0.5",
+      "tier": "Qwen3_30B_IQ3XXS",
+      "config": "DirectSplit_ColdSkip0.10_CS0.5",
+      "cache_mib": 4600,
+      "cpu_share": "0.5",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_SRAC_ASYNC": "0"
+      },
+      "boot_s": 4.73,
+      "per_prompt": [
+        {
+          "tps": 17.07,
+          "ptps": 15.57,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 14.04
+        },
+        {
+          "tps": 31.82,
+          "ptps": 20.24,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 8.18
+        },
+        {
+          "tps": 27.79,
+          "ptps": 29.6,
+          "prompt_n": 65,
+          "pred_n": 200,
+          "wall_s": 9.36
+        },
+        {
+          "tps": 32.68,
+          "ptps": 20.88,
+          "prompt_n": 44,
+          "pred_n": 200,
+          "wall_s": 8.2
+        }
+      ],
+      "avg_tps": 27.34,
+      "warm_tps": 30.76,
+      "peak_tps": 32.68,
+      "vram_mib": 6563,
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | sel=280000 | misses=33534 | skipped=22293 (66.5% of misses, 8.0% of all)"
+    },
+    {
+      "label": "Qwen3_30B_IQ3XXS_ANM_v10_Mass0.90_CS0",
+      "tier": "Qwen3_30B_IQ3XXS",
+      "config": "ANM_v10_Mass0.90_CS0",
+      "cache_mib": 4600,
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90"
+      },
+      "boot_s": 4.03,
+      "per_prompt": [
+        {
+          "tps": 21.88,
+          "ptps": 15.45,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 11.49
+        },
+        {
+          "tps": 37.01,
+          "ptps": 20.67,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 7.27
+        },
+        {
+          "tps": 23.71,
+          "ptps": 29.76,
+          "prompt_n": 65,
+          "pred_n": 200,
+          "wall_s": 10.58
+        },
+        {
+          "tps": 31.33,
+          "ptps": 21.5,
+          "prompt_n": 44,
+          "pred_n": 200,
+          "wall_s": 8.4
+        }
+      ],
+      "avg_tps": 28.48,
+      "warm_tps": 30.68,
+      "peak_tps": 37.01,
+      "vram_mib": 6542,
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | sel=280000 | misses=24302 | skipped=13015 (53.6% of misses, 4.6% of all)"
+    },
+    {
+      "label": "Qwen3_30B_IQ3XXS_ANM_v10_Mass0.90_Bookend2_CS0",
+      "tier": "Qwen3_30B_IQ3XXS",
+      "config": "ANM_v10_Mass0.90_Bookend2_CS0",
+      "cache_mib": 4600,
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8"
+      },
+      "boot_s": 4.04,
+      "per_prompt": [
+        {
+          "tps": 21.72,
+          "ptps": 15.74,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 11.52
+        },
+        {
+          "tps": 33.77,
+          "ptps": 20.47,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 7.8
+        },
+        {
+          "tps": 20.75,
+          "ptps": 28.48,
+          "prompt_n": 65,
+          "pred_n": 200,
+          "wall_s": 11.87
+        },
+        {
+          "tps": 23.59,
+          "ptps": 20.52,
+          "prompt_n": 44,
+          "pred_n": 200,
+          "wall_s": 10.58
+        }
+      ],
+      "avg_tps": 24.96,
+      "warm_tps": 26.04,
+      "peak_tps": 33.77,
+      "vram_mib": 6576,
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | sel=280000 | misses=25876 | skipped=13333 (51.5% of misses, 4.8% of all)"
+    },
+    {
+      "label": "Qwen3_30B_IQ3XXS_ANM_v10_Mass0.95_Bookend2_CS0",
+      "tier": "Qwen3_30B_IQ3XXS",
+      "config": "ANM_v10_Mass0.95_Bookend2_CS0",
+      "cache_mib": 4600,
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.95",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8"
+      },
+      "boot_s": 4.06,
+      "per_prompt": [
+        {
+          "tps": 15.49,
+          "ptps": 15.92,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 15.17
+        },
+        {
+          "tps": 22.12,
+          "ptps": 19.96,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 10.95
+        },
+        {
+          "tps": 14.6,
+          "ptps": 27.92,
+          "prompt_n": 65,
+          "pred_n": 200,
+          "wall_s": 15.96
+        },
+        {
+          "tps": 15.78,
+          "ptps": 19.83,
+          "prompt_n": 44,
+          "pred_n": 200,
+          "wall_s": 14.83
+        }
+      ],
+      "avg_tps": 17.0,
+      "warm_tps": 17.5,
+      "peak_tps": 22.12,
+      "vram_mib": 6542,
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | sel=280000 | misses=22650 | skipped=1318 (5.8% of misses, 0.5% of all)"
+    },
+    {
+      "label": "Qwen3_30B_IQ3XXS_ANM_v10_DirectSplit_Mass0.90_Bookend2_CS0.5",
+      "tier": "Qwen3_30B_IQ3XXS",
+      "config": "ANM_v10_DirectSplit_Mass0.90_Bookend2_CS0.5",
+      "cache_mib": 4600,
+      "cpu_share": "0.5",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8",
+        "ANM_SRAC_ASYNC": "0"
+      },
+      "boot_s": 4.04,
+      "per_prompt": [
+        {
+          "tps": 21.22,
+          "ptps": 15.21,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 11.81
+        },
+        {
+          "tps": 33.47,
+          "ptps": 20.56,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 7.84
+        },
+        {
+          "tps": 24.09,
+          "ptps": 28.31,
+          "prompt_n": 65,
+          "pred_n": 200,
+          "wall_s": 10.57
+        },
+        {
+          "tps": 26.13,
+          "ptps": 20.01,
+          "prompt_n": 44,
+          "pred_n": 200,
+          "wall_s": 9.82
+        }
+      ],
+      "avg_tps": 26.23,
+      "warm_tps": 27.9,
+      "peak_tps": 33.47,
+      "vram_mib": 6495,
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | sel=280000 | misses=28640 | skipped=14103 (49.2% of misses, 5.0% of all)"
+    },
+    {
+      "label": "Qwen3_30B_Q4KM_Stock_Top8_CS0",
+      "tier": "Qwen3_30B_Q4KM",
+      "config": "Stock_Top8_CS0",
+      "cache_mib": 4400,
+      "cpu_share": "0",
+      "env": {},
+      "boot_s": 7.58,
+      "per_prompt": [
+        {
+          "tps": 6.18,
+          "ptps": 9.83,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 35.99
+        },
+        {
+          "tps": 8.02,
+          "ptps": 10.27,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 28.62
+        },
+        {
+          "tps": 6.36,
+          "ptps": 15.84,
+          "prompt_n": 65,
+          "pred_n": 200,
+          "wall_s": 35.42
+        },
+        {
+          "tps": 7.39,
+          "ptps": 11.3,
+          "prompt_n": 44,
+          "pred_n": 200,
+          "wall_s": 30.83
+        }
+      ],
+      "avg_tps": 6.99,
+      "warm_tps": 7.26,
+      "peak_tps": 8.02,
+      "vram_mib": 6520
+    },
+    {
+      "label": "Qwen3_30B_Q4KM_ANM_v9_ColdSkip0.10_CS0",
+      "tier": "Qwen3_30B_Q4KM",
+      "config": "ANM_v9_ColdSkip0.10_CS0",
+      "cache_mib": 4400,
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10"
+      },
+      "boot_s": 4.04,
+      "per_prompt": [
+        {
+          "tps": 13.24,
+          "ptps": 8.96,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 19.16
+        },
+        {
+          "tps": 18.46,
+          "ptps": 11.26,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 14.27
+        },
+        {
+          "tps": 13.02,
+          "ptps": 16.28,
+          "prompt_n": 65,
+          "pred_n": 200,
+          "wall_s": 19.28
+        },
+        {
+          "tps": 15.33,
+          "ptps": 11.37,
+          "prompt_n": 44,
+          "pred_n": 200,
+          "wall_s": 16.85
+        }
+      ],
+      "avg_tps": 15.01,
+      "warm_tps": 15.6,
+      "peak_tps": 18.46,
+      "vram_mib": 6521,
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | sel=280000 | misses=53073 | skipped=33989 (64.0% of misses, 12.1% of all)"
+    },
+    {
+      "label": "Qwen3_30B_Q4KM_DirectSplit_ColdSkip0.10_CS0.5",
+      "tier": "Qwen3_30B_Q4KM",
+      "config": "DirectSplit_ColdSkip0.10_CS0.5",
+      "cache_mib": 4400,
+      "cpu_share": "0.5",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_SRAC_ASYNC": "0"
+      },
+      "boot_s": 5.48,
+      "per_prompt": [
+        {
+          "tps": 9.79,
+          "ptps": 9.23,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 24.34
+        },
+        {
+          "tps": 18.35,
+          "ptps": 11.37,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 14.28
+        },
+        {
+          "tps": 14.75,
+          "ptps": 15.84,
+          "prompt_n": 65,
+          "pred_n": 200,
+          "wall_s": 17.63
+        },
+        {
+          "tps": 18.31,
+          "ptps": 11.14,
+          "prompt_n": 44,
+          "pred_n": 200,
+          "wall_s": 14.86
+        }
+      ],
+      "avg_tps": 15.3,
+      "warm_tps": 17.14,
+      "peak_tps": 18.35,
+      "vram_mib": 6479,
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | sel=280000 | misses=60263 | skipped=37404 (62.1% of misses, 13.4% of all)"
+    },
+    {
+      "label": "Qwen3_30B_Q4KM_ANM_v10_Mass0.90_CS0",
+      "tier": "Qwen3_30B_Q4KM",
+      "config": "ANM_v10_Mass0.90_CS0",
+      "cache_mib": 4400,
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90"
+      },
+      "boot_s": 5.79,
+      "per_prompt": [
+        {
+          "tps": 10.44,
+          "ptps": 9.12,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 23.11
+        },
+        {
+          "tps": 13.34,
+          "ptps": 11.64,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 18.27
+        },
+        {
+          "tps": 9.24,
+          "ptps": 15.96,
+          "prompt_n": 65,
+          "pred_n": 200,
+          "wall_s": 25.61
+        },
+        {
+          "tps": 11.34,
+          "ptps": 11.1,
+          "prompt_n": 44,
+          "pred_n": 200,
+          "wall_s": 21.51
+        }
+      ],
+      "avg_tps": 11.09,
+      "warm_tps": 11.31,
+      "peak_tps": 13.34,
+      "vram_mib": 6469,
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | sel=280000 | misses=48781 | skipped=20924 (42.9% of misses, 7.5% of all)"
+    },
+    {
+      "label": "Qwen3_30B_Q4KM_ANM_v10_Mass0.90_Bookend2_CS0",
+      "tier": "Qwen3_30B_Q4KM",
+      "config": "ANM_v10_Mass0.90_Bookend2_CS0",
+      "cache_mib": 4400,
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8"
+      },
+      "boot_s": 4.04,
+      "per_prompt": [
+        {
+          "tps": 7.2,
+          "ptps": 9.2,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 31.65
+        },
+        {
+          "tps": 9.03,
+          "ptps": 10.24,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 25.84
+        },
+        {
+          "tps": 7.02,
+          "ptps": 15.64,
+          "prompt_n": 65,
+          "pred_n": 200,
+          "wall_s": 32.49
+        },
+        {
+          "tps": 7.68,
+          "ptps": 10.6,
+          "prompt_n": 44,
+          "pred_n": 200,
+          "wall_s": 30.06
+        }
+      ],
+      "avg_tps": 7.73,
+      "warm_tps": 7.91,
+      "peak_tps": 9.03,
+      "vram_mib": 6518,
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | sel=280000 | misses=60921 | skipped=22287 (36.6% of misses, 8.0% of all)"
+    },
+    {
+      "label": "Qwen3_30B_Q4KM_ANM_v10_Mass0.95_Bookend2_CS0",
+      "tier": "Qwen3_30B_Q4KM",
+      "config": "ANM_v10_Mass0.95_Bookend2_CS0",
+      "cache_mib": 4400,
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.95",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8"
+      },
+      "boot_s": 4.39,
+      "per_prompt": [
+        {
+          "tps": 5.03,
+          "ptps": 9.09,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 43.6
+        },
+        {
+          "tps": 5.99,
+          "ptps": 10.21,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 37.03
+        },
+        {
+          "tps": 4.7,
+          "ptps": 15.03,
+          "prompt_n": 65,
+          "pred_n": 200,
+          "wall_s": 46.67
+        },
+        {
+          "tps": 5.2,
+          "ptps": 10.49,
+          "prompt_n": 44,
+          "pred_n": 200,
+          "wall_s": 42.5
+        }
+      ],
+      "avg_tps": 5.23,
+      "warm_tps": 5.3,
+      "peak_tps": 5.99,
+      "vram_mib": 6500,
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | sel=280000 | misses=61811 | skipped=2148 (3.5% of misses, 0.8% of all)"
+    },
+    {
+      "label": "Qwen3_30B_Q4KM_ANM_v10_DirectSplit_Mass0.90_Bookend2_CS0.5",
+      "tier": "Qwen3_30B_Q4KM",
+      "config": "ANM_v10_DirectSplit_Mass0.90_Bookend2_CS0.5",
+      "cache_mib": 4400,
+      "cpu_share": "0.5",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8",
+        "ANM_SRAC_ASYNC": "0"
+      },
+      "boot_s": 4.73,
+      "per_prompt": [
+        {
+          "tps": 6.46,
+          "ptps": 9.22,
+          "prompt_n": 37,
+          "pred_n": 200,
+          "wall_s": 34.83
+        },
+        {
+          "tps": 11.29,
+          "ptps": 9.88,
+          "prompt_n": 39,
+          "pred_n": 200,
+          "wall_s": 21.61
+        },
+        {
+          "tps": 9.29,
+          "ptps": 15.16,
+          "prompt_n": 65,
+          "pred_n": 200,
+          "wall_s": 25.76
+        },
+        {
+          "tps": 11.64,
+          "ptps": 10.6,
+          "prompt_n": 44,
+          "pred_n": 200,
+          "wall_s": 21.33
+        }
+      ],
+      "avg_tps": 9.67,
+      "warm_tps": 10.74,
+      "peak_tps": 11.64,
+      "vram_mib": 6502,
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | sel=280000 | misses=67115 | skipped=23361 (34.8% of misses, 8.3% of all)"
+    }
+  ],
+  "kld": [
+    {
+      "ppl": 8.7626,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 615324, misses = 32164 (0 on the CPU), hit rate = 95.03%, uploaded = 28897.34 MiB",
+      "label": "Qwen35_35B_IQ2M_REF_Stock_Top8_GPU",
+      "tier": "Qwen35_35B_IQ2M",
+      "cpu_share": "0",
+      "env": {
+        "LLAMA_MOE_CACHE_IN_GRAPH": "0"
+      },
+      "rc": 0,
+      "elapsed_s": 42.6
+    },
+    {
+      "ppl_q": 8.794201,
+      "mean_kld": 0.017772,
+      "mean_kld_se": 0.001637,
+      "median_kld": 0.007955,
+      "same_top1_pct": 93.529,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 606767, misses = 12339 (0 on the CPU), hit rate = 98.01%, uploaded = 11085.82 MiB",
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | total_sel=647488 | cold_misses=40721 | cold_skipped=28382 (69.7% of misses, 4.4% of all)",
+      "label": "Qwen35_35B_IQ2M_ANM_v9_ColdSkip0.10_CS0",
+      "tier": "Qwen35_35B_IQ2M",
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10"
+      },
+      "rc": 0,
+      "elapsed_s": 37.5
+    },
+    {
+      "ppl_q": 8.742563,
+      "mean_kld": 0.017333,
+      "mean_kld_se": 0.001089,
+      "median_kld": 0.008134,
+      "same_top1_pct": 94.02,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 601280, misses = 15301 (7638 on the CPU), hit rate = 97.52%, uploaded = 6884.73 MiB",
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | total_sel=647488 | cold_misses=46208 | cold_skipped=30907 (66.9% of misses, 4.8% of all)",
+      "label": "Qwen35_35B_IQ2M_DirectSplit_ColdSkip0.10_CS0.5",
+      "tier": "Qwen35_35B_IQ2M",
+      "cpu_share": "0.5",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_SRAC_ASYNC": "0"
+      },
+      "rc": 0,
+      "elapsed_s": 41.7
+    },
+    {
+      "ppl_q": 8.798384,
+      "mean_kld": 0.016949,
+      "mean_kld_se": 0.001733,
+      "median_kld": 0.007869,
+      "same_top1_pct": 93.039,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 610664, misses = 16216 (0 on the CPU), hit rate = 97.41%, uploaded = 14569.06 MiB",
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | total_sel=647488 | cold_misses=36824 | cold_skipped=20608 (56.0% of misses, 3.2% of all)",
+      "mass_adaptive_log": "[ANM-v10 Mass-Adaptive] mass_keep=0.900 | mass_rescued=4496 | avg_kept_mass=0.9423",
+      "label": "Qwen35_35B_IQ2M_ANM_v10_Mass0.90_CS0",
+      "tier": "Qwen35_35B_IQ2M",
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90"
+      },
+      "rc": 0,
+      "elapsed_s": 38.7
+    },
+    {
+      "ppl_q": 8.769994,
+      "mean_kld": 0.015173,
+      "mean_kld_se": 0.000902,
+      "median_kld": 0.007427,
+      "same_top1_pct": 94.314,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 611316, misses = 15827 (0 on the CPU), hit rate = 97.48%, uploaded = 14219.57 MiB",
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | total_sel=647488 | cold_misses=36172 | cold_skipped=20345 (56.2% of misses, 3.1% of all)",
+      "mass_adaptive_log": "[ANM-v10 Mass-Adaptive] mass_keep=0.900 | mass_rescued=4507 | avg_kept_mass=0.9416",
+      "v10_cache_log": "[ANM-v10 Cache] bookend_protect=2 | protected_layers=4 | no_evict_batch_gt=8 | bookend_fallbacks=0 | bypassed_batches=0",
+      "label": "Qwen35_35B_IQ2M_ANM_v10_Mass0.90_Bookend2_CS0",
+      "tier": "Qwen35_35B_IQ2M",
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8"
+      },
+      "rc": 0,
+      "elapsed_s": 38.5
+    },
+    {
+      "ppl_q": 8.769713,
+      "mean_kld": 0.009892,
+      "mean_kld_se": 0.000573,
+      "median_kld": 0.004947,
+      "same_top1_pct": 95.588,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 616174, misses = 30083 (0 on the CPU), hit rate = 95.35%, uploaded = 27027.70 MiB",
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | total_sel=647488 | cold_misses=31314 | cold_skipped=1231 (3.9% of misses, 0.2% of all)",
+      "mass_adaptive_log": "[ANM-v10 Mass-Adaptive] mass_keep=0.950 | mass_rescued=19169 | avg_kept_mass=0.9979",
+      "v10_cache_log": "[ANM-v10 Cache] bookend_protect=2 | protected_layers=4 | no_evict_batch_gt=8 | bookend_fallbacks=0 | bypassed_batches=0",
+      "label": "Qwen35_35B_IQ2M_ANM_v10_Mass0.95_Bookend2_CS0",
+      "tier": "Qwen35_35B_IQ2M",
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.95",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8"
+      },
+      "rc": 0,
+      "elapsed_s": 42.6
+    },
+    {
+      "ppl_q": 8.775608,
+      "mean_kld": 0.015463,
+      "mean_kld_se": 0.00125,
+      "median_kld": 0.006848,
+      "same_top1_pct": 93.333,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 605801, misses = 19686 (9832 on the CPU), hit rate = 96.85%, uploaded = 8853.20 MiB",
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | total_sel=647488 | cold_misses=41687 | cold_skipped=22001 (52.8% of misses, 3.4% of all)",
+      "mass_adaptive_log": "[ANM-v10 Mass-Adaptive] mass_keep=0.900 | mass_rescued=5748 | avg_kept_mass=0.9422",
+      "v10_cache_log": "[ANM-v10 Cache] bookend_protect=2 | protected_layers=4 | no_evict_batch_gt=8 | bookend_fallbacks=0 | bypassed_batches=0",
+      "label": "Qwen35_35B_IQ2M_ANM_v10_DirectSplit_Mass0.90_Bookend2_CS0.5",
+      "tier": "Qwen35_35B_IQ2M",
+      "cpu_share": "0.5",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8",
+        "ANM_SRAC_ASYNC": "0"
+      },
+      "rc": 0,
+      "elapsed_s": 44.3
+    },
+    {
+      "ppl": 10.2116,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 747656, misses = 30968 (0 on the CPU), hit rate = 96.02%, uploaded = 47512.39 MiB",
+      "label": "Qwen3_Coder_30B_IQ2M_REF_Stock_Top8_GPU",
+      "tier": "Qwen3_Coder_30B_IQ2M",
+      "cpu_share": "0",
+      "env": {
+        "LLAMA_MOE_CACHE_IN_GRAPH": "0"
+      },
+      "rc": 0,
+      "elapsed_s": 43.6
+    },
+    {
+      "ppl_q": 10.312073,
+      "mean_kld": 0.04517,
+      "mean_kld_se": 0.003239,
+      "median_kld": 0.016736,
+      "same_top1_pct": 88.333,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 738822, misses = 12980 (0 on the CPU), hit rate = 98.27%, uploaded = 19784.21 MiB",
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | total_sel=778624 | cold_misses=39802 | cold_skipped=26822 (67.4% of misses, 3.4% of all)",
+      "label": "Qwen3_Coder_30B_IQ2M_ANM_v9_ColdSkip0.10_CS0",
+      "tier": "Qwen3_Coder_30B_IQ2M",
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10"
+      },
+      "rc": 0,
+      "elapsed_s": 37.2
+    },
+    {
+      "ppl_q": 10.236434,
+      "mean_kld": 0.046222,
+      "mean_kld_se": 0.003264,
+      "median_kld": 0.01972,
+      "same_top1_pct": 88.235,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 730504, misses = 16696 (8335 on the CPU), hit rate = 97.77%, uploaded = 12746.02 MiB",
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | total_sel=778624 | cold_misses=48120 | cold_skipped=31424 (65.3% of misses, 4.0% of all)",
+      "label": "Qwen3_Coder_30B_IQ2M_DirectSplit_ColdSkip0.10_CS0.5",
+      "tier": "Qwen3_Coder_30B_IQ2M",
+      "cpu_share": "0.5",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_SRAC_ASYNC": "0"
+      },
+      "rc": 0,
+      "elapsed_s": 41.3
+    },
+    {
+      "ppl_q": 10.125677,
+      "mean_kld": 0.041783,
+      "mean_kld_se": 0.003526,
+      "median_kld": 0.0165,
+      "same_top1_pct": 89.412,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 741070, misses = 16103 (0 on the CPU), hit rate = 97.87%, uploaded = 24631.58 MiB",
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | total_sel=778624 | cold_misses=37554 | cold_skipped=21451 (57.1% of misses, 2.8% of all)",
+      "mass_adaptive_log": "[ANM-v10 Mass-Adaptive] mass_keep=0.900 | mass_rescued=3441 | avg_kept_mass=0.9452",
+      "label": "Qwen3_Coder_30B_IQ2M_ANM_v10_Mass0.90_CS0",
+      "tier": "Qwen3_Coder_30B_IQ2M",
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90"
+      },
+      "rc": 0,
+      "elapsed_s": 37.6
+    },
+    {
+      "ppl_q": 10.38303,
+      "mean_kld": 0.042003,
+      "mean_kld_se": 0.003788,
+      "median_kld": 0.016222,
+      "same_top1_pct": 89.51,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 736591, misses = 19218 (0 on the CPU), hit rate = 97.46%, uploaded = 30092.73 MiB",
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | total_sel=778624 | cold_misses=42033 | cold_skipped=22815 (54.3% of misses, 2.9% of all)",
+      "mass_adaptive_log": "[ANM-v10 Mass-Adaptive] mass_keep=0.900 | mass_rescued=4362 | avg_kept_mass=0.9454",
+      "v10_cache_log": "[ANM-v10 Cache] bookend_protect=2 | protected_layers=4 | no_evict_batch_gt=8 | bookend_fallbacks=0 | bypassed_batches=0",
+      "label": "Qwen3_Coder_30B_IQ2M_ANM_v10_Mass0.90_Bookend2_CS0",
+      "tier": "Qwen3_Coder_30B_IQ2M",
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8"
+      },
+      "rc": 0,
+      "elapsed_s": 38.2
+    },
+    {
+      "ppl_q": 10.347347,
+      "mean_kld": 0.033498,
+      "mean_kld_se": 0.002538,
+      "median_kld": 0.013731,
+      "same_top1_pct": 89.902,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 740126, misses = 35978 (0 on the CPU), hit rate = 95.36%, uploaded = 56647.85 MiB",
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | total_sel=778624 | cold_misses=38498 | cold_skipped=2520 (6.5% of misses, 0.3% of all)",
+      "mass_adaptive_log": "[ANM-v10 Mass-Adaptive] mass_keep=0.950 | mass_rescued=20928 | avg_kept_mass=0.9973",
+      "v10_cache_log": "[ANM-v10 Cache] bookend_protect=2 | protected_layers=4 | no_evict_batch_gt=8 | bookend_fallbacks=0 | bypassed_batches=0",
+      "label": "Qwen3_Coder_30B_IQ2M_ANM_v10_Mass0.95_Bookend2_CS0",
+      "tier": "Qwen3_Coder_30B_IQ2M",
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.95",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8"
+      },
+      "rc": 0,
+      "elapsed_s": 44.6
+    },
+    {
+      "ppl_q": 10.285564,
+      "mean_kld": 0.036397,
+      "mean_kld_se": 0.002405,
+      "median_kld": 0.015982,
+      "same_top1_pct": 89.51,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 729761, misses = 23504 (11741 on the CPU), hit rate = 96.88%, uploaded = 18273.14 MiB",
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | total_sel=778624 | cold_misses=48863 | cold_skipped=25359 (51.9% of misses, 3.3% of all)",
+      "mass_adaptive_log": "[ANM-v10 Mass-Adaptive] mass_keep=0.900 | mass_rescued=5466 | avg_kept_mass=0.9456",
+      "v10_cache_log": "[ANM-v10 Cache] bookend_protect=2 | protected_layers=4 | no_evict_batch_gt=8 | bookend_fallbacks=0 | bypassed_batches=0",
+      "label": "Qwen3_Coder_30B_IQ2M_ANM_v10_DirectSplit_Mass0.90_Bookend2_CS0.5",
+      "tier": "Qwen3_Coder_30B_IQ2M",
+      "cpu_share": "0.5",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8",
+        "ANM_SRAC_ASYNC": "0"
+      },
+      "rc": 0,
+      "elapsed_s": 41.7
+    },
+    {
+      "ppl": 8.4631,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 719996, misses = 58628 (0 on the CPU), hit rate = 92.47%, uploaded = 108897.50 MiB",
+      "label": "Qwen3_30B_IQ3XXS_REF_Stock_Top8_GPU",
+      "tier": "Qwen3_30B_IQ3XXS",
+      "cpu_share": "0",
+      "env": {
+        "LLAMA_MOE_CACHE_IN_GRAPH": "0"
+      },
+      "rc": 0,
+      "elapsed_s": 115.0
+    },
+    {
+      "ppl_q": 8.535434,
+      "mean_kld": 0.049356,
+      "mean_kld_se": 0.004965,
+      "median_kld": 0.019469,
+      "same_top1_pct": 89.804,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 706121, misses = 24047 (0 on the CPU), hit rate = 96.71%, uploaded = 44485.73 MiB",
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | total_sel=778624 | cold_misses=72503 | cold_skipped=48456 (66.8% of misses, 6.2% of all)",
+      "label": "Qwen3_30B_IQ3XXS_ANM_v9_ColdSkip0.10_CS0",
+      "tier": "Qwen3_30B_IQ3XXS",
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10"
+      },
+      "rc": 0,
+      "elapsed_s": 67.9
+    },
+    {
+      "ppl_q": 8.351667,
+      "mean_kld": 0.051227,
+      "mean_kld_se": 0.003652,
+      "median_kld": 0.019201,
+      "same_top1_pct": 90.588,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 693948, misses = 29849 (14911 on the CPU), hit rate = 95.88%, uploaded = 27624.09 MiB",
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | total_sel=778624 | cold_misses=84676 | cold_skipped=54827 (64.7% of misses, 7.0% of all)",
+      "label": "Qwen3_30B_IQ3XXS_DirectSplit_ColdSkip0.10_CS0.5",
+      "tier": "Qwen3_30B_IQ3XXS",
+      "cpu_share": "0.5",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_SRAC_ASYNC": "0"
+      },
+      "rc": 0,
+      "elapsed_s": 74.3
+    },
+    {
+      "ppl_q": 8.564042,
+      "mean_kld": 0.048091,
+      "mean_kld_se": 0.003771,
+      "median_kld": 0.019181,
+      "same_top1_pct": 91.176,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 710647, misses = 32185 (0 on the CPU), hit rate = 95.67%, uploaded = 59728.82 MiB",
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | total_sel=778624 | cold_misses=67977 | cold_skipped=35792 (52.7% of misses, 4.6% of all)",
+      "mass_adaptive_log": "[ANM-v10 Mass-Adaptive] mass_keep=0.900 | mass_rescued=8690 | avg_kept_mass=0.9436",
+      "label": "Qwen3_30B_IQ3XXS_ANM_v10_Mass0.90_CS0",
+      "tier": "Qwen3_30B_IQ3XXS",
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90"
+      },
+      "rc": 0,
+      "elapsed_s": 81.7
+    },
+    {
+      "ppl_q": 8.442887,
+      "mean_kld": 0.042239,
+      "mean_kld_se": 0.003036,
+      "median_kld": 0.018211,
+      "same_top1_pct": 90.588,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 702563, misses = 38520 (0 on the CPU), hit rate = 94.80%, uploaded = 72650.05 MiB",
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | total_sel=778624 | cold_misses=76061 | cold_skipped=37541 (49.4% of misses, 4.8% of all)",
+      "mass_adaptive_log": "[ANM-v10 Mass-Adaptive] mass_keep=0.900 | mass_rescued=10850 | avg_kept_mass=0.9432",
+      "v10_cache_log": "[ANM-v10 Cache] bookend_protect=2 | protected_layers=4 | no_evict_batch_gt=8 | bookend_fallbacks=0 | bypassed_batches=0",
+      "label": "Qwen3_30B_IQ3XXS_ANM_v10_Mass0.90_Bookend2_CS0",
+      "tier": "Qwen3_30B_IQ3XXS",
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8"
+      },
+      "rc": 0,
+      "elapsed_s": 92.5
+    },
+    {
+      "ppl_q": 8.485875,
+      "mean_kld": 0.032743,
+      "mean_kld_se": 0.001925,
+      "median_kld": 0.01382,
+      "same_top1_pct": 91.373,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 709667, misses = 65666 (0 on the CPU), hit rate = 91.53%, uploaded = 123647.87 MiB",
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | total_sel=778624 | cold_misses=68957 | cold_skipped=3291 (4.8% of misses, 0.4% of all)",
+      "mass_adaptive_log": "[ANM-v10 Mass-Adaptive] mass_keep=0.950 | mass_rescued=38513 | avg_kept_mass=0.9973",
+      "v10_cache_log": "[ANM-v10 Cache] bookend_protect=2 | protected_layers=4 | no_evict_batch_gt=8 | bookend_fallbacks=0 | bypassed_batches=0",
+      "label": "Qwen3_30B_IQ3XXS_ANM_v10_Mass0.95_Bookend2_CS0",
+      "tier": "Qwen3_30B_IQ3XXS",
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.95",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8"
+      },
+      "rc": 0,
+      "elapsed_s": 131.9
+    },
+    {
+      "ppl_q": 8.517127,
+      "mean_kld": 0.042265,
+      "mean_kld_se": 0.003198,
+      "median_kld": 0.016804,
+      "same_top1_pct": 91.176,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 691722, misses = 46054 (23014 on the CPU), hit rate = 93.76%, uploaded = 43266.63 MiB",
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | total_sel=778624 | cold_misses=86902 | cold_skipped=40848 (47.0% of misses, 5.2% of all)",
+      "mass_adaptive_log": "[ANM-v10 Mass-Adaptive] mass_keep=0.900 | mass_rescued=12986 | avg_kept_mass=0.9435",
+      "v10_cache_log": "[ANM-v10 Cache] bookend_protect=2 | protected_layers=4 | no_evict_batch_gt=8 | bookend_fallbacks=0 | bypassed_batches=0",
+      "label": "Qwen3_30B_IQ3XXS_ANM_v10_DirectSplit_Mass0.90_Bookend2_CS0.5",
+      "tier": "Qwen3_30B_IQ3XXS",
+      "cpu_share": "0.5",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8",
+        "ANM_SRAC_ASYNC": "0"
+      },
+      "rc": 0,
+      "elapsed_s": 87.1
+    },
+    {
+      "ppl": 8.6611,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 644545, misses = 134079 (0 on the CPU), hit rate = 82.78%, uploaded = 368897.98 MiB",
+      "label": "Qwen3_30B_Q4KM_REF_Stock_Top8_GPU",
+      "tier": "Qwen3_30B_Q4KM",
+      "cpu_share": "0",
+      "env": {
+        "LLAMA_MOE_CACHE_IN_GRAPH": "0"
+      },
+      "rc": 0,
+      "elapsed_s": 309.7
+    },
+    {
+      "ppl_q": 8.864911,
+      "mean_kld": 0.0469,
+      "mean_kld_se": 0.002841,
+      "median_kld": 0.020901,
+      "same_top1_pct": 89.314,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 625878, misses = 59722 (0 on the CPU), hit rate = 91.29%, uploaded = 164108.99 MiB",
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | total_sel=778624 | cold_misses=152746 | cold_skipped=93024 (60.9% of misses, 11.9% of all)",
+      "label": "Qwen3_30B_Q4KM_ANM_v9_ColdSkip0.10_CS0",
+      "tier": "Qwen3_30B_Q4KM",
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10"
+      },
+      "rc": 0,
+      "elapsed_s": 152.7
+    },
+    {
+      "ppl_q": 8.789608,
+      "mean_kld": 0.049781,
+      "mean_kld_se": 0.002935,
+      "median_kld": 0.018012,
+      "same_top1_pct": 89.314,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 611736, misses = 67575 (33775 on the CPU), hit rate = 90.05%, uploaded = 92703.20 MiB",
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | total_sel=778624 | cold_misses=166888 | cold_skipped=99313 (59.5% of misses, 12.8% of all)",
+      "label": "Qwen3_30B_Q4KM_DirectSplit_ColdSkip0.10_CS0.5",
+      "tier": "Qwen3_30B_Q4KM",
+      "cpu_share": "0.5",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_SRAC_ASYNC": "0"
+      },
+      "rc": 0,
+      "elapsed_s": 136.1
+    },
+    {
+      "ppl_q": 8.804154,
+      "mean_kld": 0.041849,
+      "mean_kld_se": 0.002583,
+      "median_kld": 0.0163,
+      "same_top1_pct": 90.588,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 636131, misses = 83740 (0 on the CPU), hit rate = 88.37%, uploaded = 230458.22 MiB",
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | total_sel=778624 | cold_misses=142493 | cold_skipped=58753 (41.2% of misses, 7.5% of all)",
+      "mass_adaptive_log": "[ANM-v10 Mass-Adaptive] mass_keep=0.900 | mass_rescued=25711 | avg_kept_mass=0.9418",
+      "label": "Qwen3_30B_Q4KM_ANM_v10_Mass0.90_CS0",
+      "tier": "Qwen3_30B_Q4KM",
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90"
+      },
+      "rc": 0,
+      "elapsed_s": 204.3
+    },
+    {
+      "ppl_q": 8.837538,
+      "mean_kld": 0.041807,
+      "mean_kld_se": 0.002674,
+      "median_kld": 0.01662,
+      "same_top1_pct": 90.588,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 608830, misses = 108251 (0 on the CPU), hit rate = 84.90%, uploaded = 301935.69 MiB",
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | total_sel=778624 | cold_misses=169794 | cold_skipped=61543 (36.2% of misses, 7.9% of all)",
+      "mass_adaptive_log": "[ANM-v10 Mass-Adaptive] mass_keep=0.900 | mass_rescued=34790 | avg_kept_mass=0.9395",
+      "v10_cache_log": "[ANM-v10 Cache] bookend_protect=2 | protected_layers=4 | no_evict_batch_gt=8 | bookend_fallbacks=0 | bypassed_batches=0",
+      "label": "Qwen3_30B_Q4KM_ANM_v10_Mass0.90_Bookend2_CS0",
+      "tier": "Qwen3_30B_Q4KM",
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8"
+      },
+      "rc": 0,
+      "elapsed_s": 269.3
+    },
+    {
+      "ppl_q": 8.627631,
+      "mean_kld": 0.029886,
+      "mean_kld_se": 0.002035,
+      "median_kld": 0.012123,
+      "same_top1_pct": 91.863,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 614208, misses = 159579 (0 on the CPU), hit rate = 79.38%, uploaded = 443821.29 MiB",
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | total_sel=778624 | cold_misses=164416 | cold_skipped=4837 (2.9% of misses, 0.6% of all)",
+      "mass_adaptive_log": "[ANM-v10 Mass-Adaptive] mass_keep=0.950 | mass_rescued=84898 | avg_kept_mass=0.9974",
+      "v10_cache_log": "[ANM-v10 Cache] bookend_protect=2 | protected_layers=4 | no_evict_batch_gt=8 | bookend_fallbacks=0 | bypassed_batches=0",
+      "label": "Qwen3_30B_Q4KM_ANM_v10_Mass0.95_Bookend2_CS0",
+      "tier": "Qwen3_30B_Q4KM",
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.95",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8"
+      },
+      "rc": 0,
+      "elapsed_s": 376.7
+    },
+    {
+      "ppl_q": 8.866477,
+      "mean_kld": 0.03997,
+      "mean_kld_se": 0.002451,
+      "median_kld": 0.016017,
+      "same_top1_pct": 90.196,
+      "cache_log": "llama_moe_cache: ubatch <= 8: hits = 594142, misses = 120357 (60167 on the CPU), hit rate = 83.16%, uploaded = 167454.21 MiB",
+      "cold_skip_log": "[ANM-v9 Cold-Skip] min_w=0.1000 | total_sel=778624 | cold_misses=184482 | cold_skipped=64125 (34.8% of misses, 8.2% of all)",
+      "mass_adaptive_log": "[ANM-v10 Mass-Adaptive] mass_keep=0.900 | mass_rescued=38411 | avg_kept_mass=0.9397",
+      "v10_cache_log": "[ANM-v10 Cache] bookend_protect=2 | protected_layers=4 | no_evict_batch_gt=8 | bookend_fallbacks=0 | bypassed_batches=0",
+      "label": "Qwen3_30B_Q4KM_ANM_v10_DirectSplit_Mass0.90_Bookend2_CS0.5",
+      "tier": "Qwen3_30B_Q4KM",
+      "cpu_share": "0.5",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8",
+        "ANM_SRAC_ASYNC": "0"
+      },
+      "rc": 0,
+      "elapsed_s": 212.2
+    }
+  ],
+  "ctx25k": [
+    {
+      "label": "Qwen35_35B_IQ2M_Stock_Top8_CS0_25K",
+      "tier": "Qwen35_35B_IQ2M",
+      "config": "Stock_Top8_CS0",
+      "cache_mib": 4200,
+      "cpu_share": "0",
+      "env": {},
+      "needle_found": true,
+      "needle_reply": "OMEGA-7492-RTX4060",
+      "prompt_n": 23217,
+      "prefill_tps": 232.03,
+      "decode_tps_short": 20.28,
+      "wall_s": 100.78,
+      "vram_mib": 6737
+    },
+    {
+      "label": "Qwen35_35B_IQ2M_ANM_v9_ColdSkip0.10_CS0_25K",
+      "tier": "Qwen35_35B_IQ2M",
+      "config": "ANM_v9_ColdSkip0.10_CS0",
+      "cache_mib": 4200,
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10"
+      },
+      "needle_found": true,
+      "needle_reply": "OMEGA-7492-RTX4060",
+      "prompt_n": 23217,
+      "prefill_tps": 241.4,
+      "decode_tps_short": 31.28,
+      "wall_s": 96.65,
+      "vram_mib": 6749
+    },
+    {
+      "label": "Qwen35_35B_IQ2M_ANM_v10_Mass0.90_Bookend2_CS0_25K",
+      "tier": "Qwen35_35B_IQ2M",
+      "config": "ANM_v10_Mass0.90_Bookend2_CS0",
+      "cache_mib": 4200,
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8"
+      },
+      "needle_found": true,
+      "needle_reply": "OMEGA-7492-RTX4060",
+      "prompt_n": 23217,
+      "prefill_tps": 242.42,
+      "decode_tps_short": 28.64,
+      "wall_s": 96.28,
+      "vram_mib": 6748
+    },
+    {
+      "label": "Qwen3_Coder_30B_IQ2M_Stock_Top8_CS0_25K",
+      "tier": "Qwen3_Coder_30B_IQ2M",
+      "config": "Stock_Top8_CS0",
+      "cache_mib": 3900,
+      "cpu_share": "0",
+      "env": {},
+      "needle_found": true,
+      "needle_reply": "OMEGA-7492-RTX4060",
+      "prompt_n": 24487,
+      "prefill_tps": 278.57,
+      "decode_tps_short": 15.42,
+      "wall_s": 88.84,
+      "vram_mib": 6454
+    },
+    {
+      "label": "Qwen3_Coder_30B_IQ2M_ANM_v9_ColdSkip0.10_CS0_25K",
+      "tier": "Qwen3_Coder_30B_IQ2M",
+      "config": "ANM_v9_ColdSkip0.10_CS0",
+      "cache_mib": 3900,
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10"
+      },
+      "needle_found": true,
+      "needle_reply": "OMEGA-7492-RTX4060",
+      "prompt_n": 24487,
+      "prefill_tps": 283.27,
+      "decode_tps_short": 19.24,
+      "wall_s": 87.19,
+      "vram_mib": 6448
+    },
+    {
+      "label": "Qwen3_Coder_30B_IQ2M_ANM_v10_Mass0.90_Bookend2_CS0_25K",
+      "tier": "Qwen3_Coder_30B_IQ2M",
+      "config": "ANM_v10_Mass0.90_Bookend2_CS0",
+      "cache_mib": 3900,
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8"
+      },
+      "needle_found": true,
+      "needle_reply": "OMEGA-7492-RTX4060",
+      "prompt_n": 24487,
+      "prefill_tps": 283.72,
+      "decode_tps_short": 18.49,
+      "wall_s": 87.08,
+      "vram_mib": 6435
+    },
+    {
+      "label": "Qwen3_30B_IQ3XXS_Stock_Top8_CS0_25K",
+      "tier": "Qwen3_30B_IQ3XXS",
+      "config": "Stock_Top8_CS0",
+      "cache_mib": 3900,
+      "cpu_share": "0",
+      "env": {},
+      "needle_found": true,
+      "needle_reply": "OMEGA-7492-RTX4060",
+      "prompt_n": 24487,
+      "prefill_tps": 212.14,
+      "decode_tps_short": 11.2,
+      "wall_s": 116.72,
+      "vram_mib": 6570
+    },
+    {
+      "label": "Qwen3_30B_IQ3XXS_ANM_v9_ColdSkip0.10_CS0_25K",
+      "tier": "Qwen3_30B_IQ3XXS",
+      "config": "ANM_v9_ColdSkip0.10_CS0",
+      "cache_mib": 3900,
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10"
+      },
+      "needle_found": true,
+      "needle_reply": "OMEGA-7492-RTX4060",
+      "prompt_n": 24487,
+      "prefill_tps": 88.68,
+      "decode_tps_short": 6.68,
+      "wall_s": 278.23,
+      "vram_mib": 6574
+    },
+    {
+      "label": "Qwen3_30B_IQ3XXS_ANM_v10_Mass0.90_Bookend2_CS0_25K",
+      "tier": "Qwen3_30B_IQ3XXS",
+      "config": "ANM_v10_Mass0.90_Bookend2_CS0",
+      "cache_mib": 3900,
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8"
+      },
+      "needle_found": true,
+      "needle_reply": "OMEGA-7492-RTX4060",
+      "prompt_n": 24487,
+      "prefill_tps": 90.51,
+      "decode_tps_short": 6.26,
+      "wall_s": 272.8,
+      "vram_mib": 6533
+    },
+    {
+      "label": "Qwen3_30B_Q4KM_Stock_Top8_CS0_25K",
+      "tier": "Qwen3_30B_Q4KM",
+      "config": "Stock_Top8_CS0",
+      "cache_mib": 3700,
+      "cpu_share": "0",
+      "env": {},
+      "needle_found": true,
+      "needle_reply": "OMEGA-7492-RTX4060",
+      "prompt_n": 24487,
+      "prefill_tps": 58.85,
+      "decode_tps_short": 4.0,
+      "wall_s": 419.6,
+      "vram_mib": 6686
+    },
+    {
+      "label": "Qwen3_30B_Q4KM_ANM_v9_ColdSkip0.10_CS0_25K",
+      "tier": "Qwen3_30B_Q4KM",
+      "config": "ANM_v9_ColdSkip0.10_CS0",
+      "cache_mib": 3700,
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10"
+      },
+      "error": "TimeoutError: timed out"
+    },
+    {
+      "label": "Qwen3_30B_Q4KM_ANM_v10_Mass0.90_Bookend2_CS0_25K",
+      "tier": "Qwen3_30B_Q4KM",
+      "config": "ANM_v10_Mass0.90_Bookend2_CS0",
+      "cache_mib": 3700,
+      "cpu_share": "0",
+      "env": {
+        "ANM_COLD_MIN_W": "0.10",
+        "ANM_COLD_MASS_KEEP": "0.90",
+        "ANM_CACHE_BOOKEND_PROTECT": "2",
+        "ANM_CACHE_NO_EVICT_BATCH_GT": "8"
+      },
+      "error": "TimeoutError: timed out"
+    }
+  ],
+  "updated_ts": 1798408879.13
+}

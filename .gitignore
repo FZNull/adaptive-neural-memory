@@ -1,22 +1,36 @@
 # Local model weights & prebuilt llama.cpp binaries (too large for GitHub)
-models/
-bin/
-_llama_src/
+/models/
+/bin/
+/_llama_src/
 *.logits
+
+# Rust & Node build outputs (ANM Harness)
+harness/target/
+harness/ui/node_modules/
+harness/ui/dist/
+harness/ui/tsconfig.tsbuildinfo
+*.WebView2/
 
 # Python caches & virtual environments
 __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+.venv-train/
 venv/
 build/
 dist/
 
-# Large binary artifacts, synthetic shards, PEFT weight dumps & local runtime DB/KV caches
+# Secrets & local environment overrides
+.env
+.env.*
+
+# Large binary artifacts, auto-generated shadows, KLD bases, activation dumps & runtime DB/KV caches
 *.gguf
 *.safetensors
 *.anm
+*.anm_shadow_*.bin
+*.f32
 *.sqlite
 *.sqlite-journal
 *.sqlite-shm
@@ -28,6 +42,9 @@ results/loras/
 results/*kv_disk/
 results/phase*/kv_disk_cache/
 results/phase*/peft_*/
+results/phase*/kld_base_*.bin
+results/phase*/acts_*/
+results/phase*/*.log
 results/live_*.jsonl
 
 # OS / editor noise

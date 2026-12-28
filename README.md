@@ -1,119 +1,147 @@
-# ANM — Adaptive Neural Memory (v8.3 Pure Hardened + ANM-v9 Real C++ `llama.cpp`)
+# ANM — Adaptive Neural Memory (`ANM-v12` C++/CUDA Engine + Universal Rust Harness)
 
-Investigación aplicada e ingeniería de sistemas para ejecutar **modelos de lenguaje que superan la VRAM disponible (`10.1–18.96 GB` en una GPU doméstica de `8 GB`)** con **100 % pureza neuronal**, seguridad local endurecida (Windows Job Object fail-closed, cero CORS `*`, memoria SQLite FTS5/BM25 sin pérdida), contexto real de **`32K`** (medido a **24.3K tokens llenos**), y nuestro **parche C++ real `ANM-v9 Idea 2` sobre `llama.cpp`** (`patches/anm_v9_idea2_llama_cpp.patch`): *Cache-Aware Cold-Miss Skip* (`2.32×` en 3-niveles `18.6 GB Q4_K_M`, `1.70×` en `12.9 GB IQ3_XXS`), poda sin renormalización (`2.45×–4.95×` menos KLD que `Top-6`) y **Planos de Bits Residuales Anidados de Copia Única (`Base UD-IQ2_M + P1 q2_K`)** que aplastan a `IQ3_XXS` (`-20.7%` KLD) afinando solo `Top-3` de `8` expertos (`97.9%` del techo `Top-8`).
+Applied systems research and inference engineering for running **oversized Mixture-of-Experts (MoE) LLMs (`10–122B`, `10.1–76.5 GB`) on memory-constrained GPUs** (consumer `8 GB` RTX 4060 + `16 GB` RAM, and `40 GB` A100), combining a **model-agnostic C++/CUDA patch set on top of `llama.cpp`** ([`patches/anm_v12_theory1_theory2_llama_cpp.patch`](patches/anm_v12_theory1_theory2_llama_cpp.patch)) with a **native Rust desktop harness** ([`harness/`](harness/)).
 
----
-
-## Hardware de Referencia Verificado
-- **CPU:** AMD Ryzen 5 5500 (6C / 12T)
-- **GPU:** NVIDIA RTX 4060 8 GB (`8,188 MiB`, PCIe 3.0 x8)
-- **RAM:** 1×16 GB DDR4-3200 Single-Channel (`~22.6 GB/s`)
-- **Almacenamiento:** GIGABYTE NVMe 1 TB
-- **Backend CUDA:** `llama.cpp b13718` CUDA 13.5
+Every claim below is backed by raw JSON benchmarks in [`results/`](results/) and reproducible scorecards generated directly from those JSONs via `python -m anm scorecard`.
 
 ---
 
-## Resultados Verificados (Scorecards de Control de Calidad)
+## Verified Reference Hardware
+- **Desktop Consumer Target:** AMD Ryzen 5 5500 (`6C / 12T`), NVIDIA RTX 4060 8 GB (`8,188 MiB`, PCIe 3.0 x8 `6.66 GB/s` pinned), `1×16 GB DDR4-3200` single-channel (`19.97 GB/s`), 1 TB NVMe (`2.29 GB/s` unbuffered QD4).
+- **Datacenter Scaling Target (Phase 16):** NVIDIA A100-SXM4-40GB (`40,960 MiB`).
+- **Upstream Runtime Base:** `llama.cpp` commit `69018f9` (`b13718`, CUDA 13.5).
 
-> Todas las gráficas se generan automáticamente con `python -m anm scorecard` desde los archivos JSON crudos en `results/`.
+---
 
-### 0. Fase 16 — Prueba de Escalado en Frontera `122B Q4_K_M` (`76.54 GB`) en `NVIDIA A100-SXM4-40GB`
+## Key Breakthroughs (`ANM-v12`, Phases 15–20)
+
+1. **Phase 20A — Theory 1: `ANM-DualGraph` + `ANM-SurgicalGate` (Universal across 4 MoE Families):**
+   - **`ANM-DualGraph` (`ANM_DUAL_GRAPH=1`):** keeps a persistent 1-token draft scheduler (`sched_draft`, `+0–6 MiB` VRAM, **99.8% graph reuse**) alongside the full verification graph, eliminating graph rebuild overhead with **0.0000 quality loss** (`+15%–30%` free speedup over `SpecGate v2`).
+   - **`ANM-SurgicalGate` (`ANM_SURGICAL_TAU=0.75–0.80`):** on token fallback, repairs **only the layers whose VRAM router-mass fell below `τ` or missed Top-1** (skipping **50%–78%** of layers with a live cascade guard).
+   - **Measured on 4 distinct MoE families (RTX 4060 8 GB, warm decode vs `SpecGate v2`):** `Qwen3.5-35B IQ2_M` (Gated DeltaNet) `28.79 → 41.04 tok/s` (**+42.5%**, peak `42.84`), `Qwen3-Coder-30B IQ2_M` `31.75 → 41.78 tok/s` (**+31.6%**, peak `45.42`), `GLM-4.7-Flash IQ2_M` (MLA MoE) `14.15 → 19.22 tok/s` (**+35.8%**, peak `20.93`), `Qwen3-30B Q4_K_M` (`17.3 GB` NVMe) `7.85 → 9.86 tok/s` (**+25.6%**).
+   - **Quality improves alongside speed:** skipping healthy layers prevents evicting hot working-set experts from VRAM — `GLM-4.7-Flash` exact `-b 1` KLD drops **-19%** (`0.0228 → 0.0185`, Top-1 up to **`97.06%`**) and `Qwen3-Coder-30B` Top-1 rises `+0.78 pp` to **`96.47%`**.
+
+2. **Phase 20B — Theory 2: `ANM-v12 ColdShadow` Dual-Precision Engine + Universal 1-File `AutoQ2K`:**
+   - **Real-activation lab (`412` held-out tokens on `Qwen3-30B` and `GLM-4.7`):** falsified weight centroids (`3.12%` = `1/E` noise; experts are nearly orthogonal `cos ≈ 0.000–0.002`) and showed activation-whitened SVD (`r=64`, `cos 0.44–0.53`, `R² 0.19–0.28`) hits a SwiGLU nonlinearity ceiling, whereas a **zero-calibration 2-bit shadow** reaches **`cos 0.79–0.91` (`R² 0.49–0.75`)** and fits entirely in 16 GB RAM.
+   - **C++ Dual-Precision Engine on `Qwen3-30B-A3B Q4_K_M` (`17.3 GB` NVMe on 8 GB GPU):** hot experts stay `Q4_K_M` in VRAM; cold misses run from the 2-bit shadow in RAM/VRAM (carved out of `--moe-cache-mib`, **+0 MiB extra VRAM**) with Zipfian hot promotion (`ANM_SHADOW_PROMOTE=6`):
+     - **`T2 ColdShadow IQ2_M Exact P6` (Exact Top-8):** **`14.76` warm / `17.84` peak tok/s (`2.37×` vs Stock `6.24`)**, exact `-b 1` KLD vs `Q4_K_M` = **`0.0226` (-76.0% vs Pure IQ2_M `0.0945`)**, Top-1 **`91.57%` (+5.29 pp)**, WikiText-2 PPL **`10.995`**.
+     - **`T1+T2 AutoQ2K P6` (Universal 1-File Mode):** auto-builds and caches `.anm_shadow_q2k.bin` from any single heavy MoE GGUF (`250.9 s` once, **`11.8 s`** cached boot) and reaches **`19.21` warm / `21.13` peak / `16.36` avg tok/s (`3.08×` warm vs Stock)** using **64 MiB less VRAM than Stock** (`6,713` vs `6,777 MiB`).
+
+3. **Phase 19 — `ANM-SpecCache`, `ANM-SpecGate v2` (Dual GPU Router-Mass + Logit Gate) & Official `HumanEval/0..99`:**
+   - Diagnosed the **Cold-Tail Disjointness Law** (pure lossless speculative verification only amortizes `5.7%` of cold-tail NVMe traffic) and the **Cold-Specialist Confident Hallucination Theorem** (logit-only gating `SpecGate v1` hits `52.53 tok/s` / `3.85×` on `HumanEval` but drops to `77%` pass@1 from 19 syntax errors).
+   - Adding a `+48 KB` in-graph GPU router-mass gate (`SpecGate v2`) recovers **`91/100` (`91.0%`) pass@1** vs Stock `95/100` (`95.0%`) at **`24.29 tok/s` (`1.78×`, `17.1 min` vs `26.6 min`)**, and accelerates `GLM-4.7-Flash MLA` by `1.55×`, `IQ3_XXS` by `2.33×`, and `Q4_K_M` NVMe by `3.14×`.
+
+4. **Phase 16 — Datacenter Scaling Proof (`Qwen3.5-122B-A10B Q4_K_M`, `76.54 GB` on `A100-40GB`):**
+   - `ANM ColdSkip 0.10` reaches **`25.90 avg / 28.00 peak tok/s`**: **`3.01×`** vs Stock fixed cache (`8.61`), **`2.62×`** vs Stock `--moe-cache-fit` (`9.87`), **`7.17×`** vs `--cpu-moe` (`3.61`), and **`2.18×`** at `25.4K` filled context (`14.64` vs `6.71 tok/s`, `100%` needle accuracy).
+
+5. **Native Universal Desktop App — `ANM-Harness` (Rust + React/Motion + Win32 WebView2):**
+   - Zero-GPU standby (`0%` VRAM until a model is loaded), guaranteed kernel-level `llama-server` cleanup on exit via Win32 Job Objects (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`), OpenAI-compatible `/v1/*` API, hot-swap model switcher, resumable multi-shard Hugging Face Hub downloader, autonomous workspace agent with JSONL trajectory forking, and automatic `ANM-v12` hardware/GGUF planner. See [`harness/README.md`](harness/README.md).
+
+---
+
+## Verified Quality & Performance Scorecards
+
+> Every PNG table below is auto-generated from raw JSON logs in `results/` via `python -m anm scorecard`.
+
+### Phase 20 — Theory 1 (`ANM-DualGraph` + `SurgicalGate`) & Theory 2 (`ANM-v12 ColdShadow`)
+![ANM Phase 20 Theory 1 & Theory 2 Scorecard](results/scorecards/anm_phase20_theory1_theory2_scorecard.png)
+
+### Phase 19 — `ANM-v11 SpecGate v1/v2` (`HumanEval/0..99` + 5-Model Multi-Arch Proof)
+![ANM Phase 19 SpecCache & SpecGate Scorecard](results/scorecards/anm_phase19_speccache_specgate_scorecard.png)
+
+### Phase 18 — `ANM-v10` Ablation & Official `HumanEval/0..99` (`Stock` vs `v9` vs `v10`)
+![ANM Phase 18 HumanEval-100 & ANM-v10 Scorecard](results/scorecards/anm_phase18_humaneval100_v10_scorecard.png)
+
+### Phase 17 — `ANM-v9` Idea 1 (`SRAC` Hardware-Async Residual Pipeline & Last-Layer Flush Law)
+![ANM Phase 17 Hardware-Async SRAC Scorecard](results/scorecards/anm_phase17_srac_scorecard.png)
+
+### Phase 16 — `122B Q4_K_M` (`76.54 GB`) Scaling Proof on `NVIDIA A100-SXM4-40GB`
 ![ANM Phase 16 A100-40GB 122B Scaling Scorecard](results/scorecards/anm_phase16_a100_122b_scorecard.png)
 
-> **Monografía Técnica Completa (PDF, 10 páginas A4, Fases 1–16):** [ANM_Arquitectura_e_Investigacion_Completa.pdf](docs/ANM_Arquitectura_e_Investigacion_Completa.pdf)
+<details>
+<summary>Earlier Phase Scorecards (Phases 7–15)</summary>
 
-### 0A. Fase 15A — Parche C++ Real `ANM-v9` Cache-Aware Cold-Miss Skip (`10.1` a `18.6 GB` + `24.3K` Lleno)
-![ANM Phase 15A C++ ColdSkip 4-Tiers Scorecard](results/scorecards/anm_phase15_coldskip_4tiers_scorecard.png)
+- **Phase 15A — C++ `ANM-v9` Cold-Miss Skip (4 Tiers):** ![Phase 15A](results/scorecards/anm_phase15_coldskip_4tiers_scorecard.png)
+- **Phase 15B — Single-Copy Nested Bit-Planes (`Base + P1 q2_K`):** ![Phase 15B](results/scorecards/anm_phase15_nested_bitplanes_scorecard.png)
+- **Phase 14 — Fair `--moe-cache-fit` vs ANM @ 24K Filled + Real KLD:** ![Phase 14](results/scorecards/anm_phase14_fair_25k_and_kld_scorecard.png)
+- **Phase 11B–13 — Stock PC vs ANM 32K & 3-Tier NVMe:** ![Stock vs 32K](results/scorecards/anm_stock_vs_anm_context_scorecard.png) · ![3-Tier NVMe](results/scorecards/anm_phase12_three_tier_scorecard.png)
+- **Phases 7–11A — 30B Progression & Local Fleet Matrix:** ![30B Evolution](results/scorecards/anm_30b_evolution_scorecard.png) · ![Fleet](results/scorecards/anm_fleet_quality_scorecard.png)
 
-### 0B. Fase 15B — Planos de Bits Residuales Anidados (`Base UD-IQ2_M + P1 q2_K`, `723` Tensores Reales)
-![ANM Phase 15B Single-Copy Nested Bit-Planes Scorecard](results/scorecards/anm_phase15_nested_bitplanes_scorecard.png)
-
-### 1. Fase 14 — Baseline Justo (`--moe-cache-fit`) vs ANM @ `24K` Tokens Llenos + KLD Real
-![ANM Phase 14 Fair 24K Filled and KLD Scorecard](results/scorecards/anm_phase14_fair_25k_and_kld_scorecard.png)
-
-### 1. Original en tu PC (Sin ANM) vs ANM con Contexto Real `32K`
-![ANM 32K vs Stock Vanilla on RTX 4060](results/scorecards/anm_stock_vs_anm_context_scorecard.png)
-
-### 2. Fase 12 — Prueba Real de 3 Niveles `NVMe → RAM → VRAM` (`10.8` a `18.6 GB`)
-![ANM Phase 12 3-Tier NVMe Scaling](results/scorecards/anm_phase12_three_tier_scorecard.png)
-
-### 3. Progresión de Modelos 30B (`>8 GB`) en 8 GB VRAM (Fase 7 → Fase 11A)
-![ANM Oversized 30B Progression](results/scorecards/anm_30b_evolution_scorecard.png)
-
-### 4. Flota Completa de IAs Locales Verificadas en 8 GB VRAM
-![ANM Local AI Fleet Matrix](results/scorecards/anm_fleet_quality_scorecard.png)
+</details>
 
 ---
 
-## Hallazgos Científicos y de Ingeniería Principales (Fases 1–16)
-
-1. **Fase 16 — Escalado `122B Q4_K_M` (`76.54 GB`) en `NVIDIA A100-SXM4-40GB` + KLD real condicionado a caché (`-b 1 -ub 1`):**
-   - Sobre `Qwen3.5-122B-A10B Q4_K_M` (`1.91×` VRAM A100, `PPL 6.47`, `--load-mode mmap`), `ANM ColdSkip 0.10` alcanza **`25.90 tok/s` (caliente `27.34`, pico `28.00`)**: **`3.01×`** sobre Stock caché igual (`8.61`), **`2.62×`** sobre `--moe-cache-fit` (`9.87`), **`7.17×`** sobre `--cpu-moe` (`3.61`) y **`+43.3%`** sobre `Static Top-6` (`18.08`) descartando **`2.7×` menos** activaciones (`9.2%` vs `25.0%`), además de **`2.18×`** a `25.4K` tokens llenos (`14.64` vs `6.71 tok/s`, aguja `100%`).
-   - En KLD real condicionado a caché (`-b 1 -ub 1`), `LLAMA_MOE_CACHE_IN_GRAPH=0` confirma **`Mean KLD = 0.0000` (`100.00%` Top-1)** y **`ANM ColdSkip 0.10`** domina en sentido de Pareto a `Static Top-6` en ambos modelos: **`3.68×` menos KLD** en `Qwen3.5-35B` (`0.0178` vs `0.0654`, `46.4 s` vs `52.6 s`) y **`1.89×` menos KLD** en `Qwen3-30B IQ3_XXS` (`0.0494` vs `0.0933`, `66.8 s` vs `82.4 s`). Parche C++ endurecido con fixes `C1/C2/M3/M5/M6` tras auditoría de Claude Opus `xhigh`.
-2. **Fase 15 — `ANM-v9 Idea 2` implementado y verificado en C++ real dentro de `llama.cpp` ([`patches/anm_v9_idea2_llama_cpp.patch`](patches/anm_v9_idea2_llama_cpp.patch)):**
-   - **Planos Residuales Anidados (`Base UD-IQ2_M + P1 q2_K`, GGUF real de `723` tensores):** refinar solo **`Top-3` de `8`** expertos baja el KLD real contra `Q4_K_M` de **`0.1155 → 0.0724` nats (`-37.3%`)**, aplastando a `IQ3_XXS` (`0.0913` nats, **`-20.7%` KLD**, `87.26%` vs `86.21%` Top-1) y capturando el **`97.9%`** del techo `Top-8` (`0.0715` nats). En modo **Bookend-16L** (`L0–7, L40–47`), empata a `IQ3_XXS` (`PPL 8.318` vs `8.312`) corriendo a **`37.96–42.75 tok/s`** en vivo (más rápido que `IQ3_XXS` stock `34.68 tok/s`).
-   - **Cache-Aware Cold-Miss Skip (`ANM_COLD_MIN_W=0.10`, 1 sola sincronización D2H):** en **`Q4_K_M 18.6 GB` (3-niveles NVMe)** logra **`12.98 tok/s` (pico `16.17`) — `2.32×` sobre Stock `Top-8` (`5.59`) y `+43.3%` sobre `Top-6` estático (`9.06`)** descartando la **mitad** de activaciones (`12.5%` vs `25.0%`). En **`IQ3_XXS 12.9 GB`** logra **`58.89 tok/s` (`1.70×` sobre Stock `Top-8`)**, superando también a `Top-6` (`56.79`) con **3.6× menos** descartes (`7.0%` vs `25.0%`).
-   - **Poda sin renormalizar (`ANM_TOPK_MIN_W`) + ruta gratuita `LLAMA_MOE_CACHE_IN_GRAPH=0`:** `2.45×–4.95×` menos KLD que `Top-6` estático (`0.0408` en `Qwen3-30B`, `0.0144` en `Qwen3.5-35B`) y **`+19.4%` a `+46.0%`** de velocidad gratis con `0%` pérdida de calidad en Windows/WDDM.
-2. **Fase 14 — `Qwen3.5-35B-A3B` (35B Híbrido Gated-DeltaNet + MoE) rompe el muro de `24K` tokens llenos:** corre a **`50.96 tok/s` a 23,414 tokens reales llenos** (`66.14` pre / `56.50 tok/s` post-24K corto, prefill 24K en `32.54 s`, `0.0` páginas/s NVMe, aguja `100 %`), superando por **`2.39×`** al baseline justo `Qwen3-30B --moe-cache-fit` (`21.35 tok/s` @ 24K) y frente a `Qwen3.5-35B --moe-cache-fit` Top-8 (`39.12 tok/s`, `72.54 s`) logra **`1.09×` decode / `2.06×` prefill** a igual Top-8 y **`1.30×` decode / `2.23×` prefill** en Top-6 (`Mean KLD = 0.0603` nats, `89.27 %` Top-1).
-2. **Prefill `3.3×` más rápido (`-ub 2048`) y diagnóstico a 24K:** subir `-ub 256 → 2048` en `Qwen3-30B` baja el prefill de 24K de `82.75 s → 24.93 s` (`967.9 tok/s`) con decode corto posterior de `70.17 tok/s`, confirmando que la caída a `25 tok/s` en atención completa de 48 capas proviene principalmente del coste KV en decode.
-3. **Núcleo endurecido `ANM-v8.3` (auditoría adversarial conjunta con Claude Opus `xhigh`):** cerrados los escapes del sandbox (`functools.wraps`, `match str(format=f)`, Windows Job Object fail-closed `512 MiB` / `1` proceso activo, proceso fresco por ejecución en `2.07 ms`), cerrados CSRF/DNS-rebinding y la puerta trasera de `llama-server` (`--api-key` + `--no-slots` → `401`), y memoria WAL SQLite FTS5/BM25 + hechos versionados con `96.48 %` de KV cache hit en Turno 2.
-4. **Diseño `ANM-v9` calibrado en silicio y tensores reales `Q4_K_M` (`anm/v9_prototype.py`):** contención DDR4 single-channel medida (`19.97 → 16.52 GB/s` bajo H2D `6.66 GB/s`), `cuStreamWaitValue32` confirmado nativamente en WDDM (`26.8 µs` round-trip) como base de **SRAC** (KLD pendiente de parche C++), NVMe sin buffer `QD=4` a **`2.29 GB/s` (`2.12×` vs `QD=1`)**, ortogonalidad real de expertos `Qwen3-30B` (`mean |cos| = 0.0289`, podar sin renormalizar vence por `13.5 %`), y **Router Water-Filling sobre planos residuales anidados (`Base + P1`, 3.0 bpw/plano @ g=32)** bajando el error MoE **`-31.1 %`** al mismo presupuesto exacto de bytes (`24.0` bpw-sum).
-5. **Prueba real de 3 niveles `NVMe → RAM → VRAM` (`18.56 GB Q4_K_M`):** corre estable sin OOM (`7,050 MiB` VRAM, `7.1–10.0 tok/s`). Con KLD real contra `Q4_K_M`, `IQ3_XXS` (`0.0837` nats, `86.8 %` Top-1) confirma mayor fidelidad que `IQ2_M` (`0.1145` nats, `83.8 %` Top-1), y `Qwen3.5-9B + DFlash2` alcanza `147.5–189.9 tok/s` (`58.8 tok/s` a 32.6K llenos).
-6. **Resultados negativos documentados con rigor:** offloading denso `>8 GB` en DDR4 single-channel (`2–6 tok/s`), `iq4_nl` KV (`7.1×` más lento), `q8_0-q4_0` KV sin kernel FA compilado en `b13718`, `q4_0` KV en `Qwen2.5-7B` (fijado a `q8_0`), `--no-op-offload` con `-ub 2048` (`8×` más lento en prefill), `Top-5` en Qwen3-30B (`0.248` nats) y `Top-4` en Qwen3.5-35B (`0.256` nats).
+## Honest Limitations & Open Validation Items
+- **Pending `ANM-v12` quality runs:** Exact `-b 1` KLD has been verified for Theory 1 (`T1A/T1B/T1C`) and Theory 2 (`ColdShadow IQ2_M P0/P6`), but exact KLD for `AutoQ2K` (1-file `Q2_K` shadow) and a fresh `HumanEval/0..99` sweep under `ANM-v12` are still pending.
+- **Long-context prefill:** `ANM-v12` strongly accelerates token **decode**, whereas 25K-token **prefill** on models larger than VRAM remains bounded by PCIe/NVMe bandwidth (mitigated partially by `-ub 2048`, `3.32×` faster prefill).
+- **One-time `AutoQ2K` shadow build:** First load of an NVMe-overflow heavy MoE quant builds and caches a `.anm_shadow_q2k.bin` file next to the GGUF (~`4 min` and ~`8.9 GB` for a 30B Q4 model; subsequent boots take `~12 s`).
+- **Documented negative results (preserved in reports):** Dense `>8 GB` offloading on single-channel DDR4 (`2–6 tok/s`), `iq4_nl` KV cache (`7.1×` slower FA path), WDDM `cudaLaunchHostFunc` overhead on RAM-resident tiers (`Phase 17`), weight centroids & whitened SVD surrogates under SwiGLU (`Phase 20`), and logit-only `SpecGate v1` syntax collapse (`Phase 19`).
 
 ---
 
-## Uso Rápido
+## Quick Start
 
+### 1. Native Desktop App (`ANM-Harness`, Rust + WebView2)
 ```powershell
-# Listar modelos GGUF locales descubiertos automáticamente
-python -m anm models
+# Build frontend + Rust release binary and launch native Windows app (0% GPU standby)
+.\start_anm_harness.ps1
 
-# Consultar VRAM libre en vivo (Auto-Sizing seguro con navegador abierto)
-python -m anm vram
-
-# Levantar interfaz web monocromática endurecida SSE + API OpenAI (/v1/* con Bearer key)
-python -m anm serve --model qwen35_35b_moe --ctx 32k --port 8765
-
-# Regenerar las 7 tarjetas PNG de control de calidad desde results/
-python -m anm scorecard
-
-# Ejecutar suite completa de pruebas unitarias y de seguridad
-python -m unittest discover -s tests -v
+# Or run as a standalone local web server + OpenAI-compatible /v1 API
+.\start_anm_harness.ps1 -Web -Port 7860
 ```
 
-*(Los pesos `.gguf` y el binario `bin/llama-cpp/llama-server.exe` se excluyen del repositorio por tamaño; colócalos en `models/` y `bin/llama-cpp/` respectivamente.)*
+### 2. Python Runtime & Scorecard Generator
+```powershell
+# List discovered local GGUF models
+python -m anm models
+
+# Check live GPU VRAM budget
+python -m anm vram
+
+# Start hardened local SSE UI + OpenAI /v1/* server
+python -m anm serve --model qwen35_35b_moe --ctx 32k --port 8765
+
+# Regenerate all 12 publication PNG scorecards from results/
+python -m anm scorecard
+
+# Run automated test suites (Python, Rust, UI)
+python -m unittest discover -s tests -v
+cargo test --manifest-path harness/Cargo.toml
+npm --prefix harness/ui test
+```
+
+### 3. Rebuilding `llama.cpp` with the `ANM-v12` C++/CUDA Patch
+```bash
+git clone https://github.com/ggml-org/llama.cpp _llama_src
+git -C _llama_src checkout 69018f9
+git -C _llama_src apply ../patches/anm_v12_theory1_theory2_llama_cpp.patch
+```
+*(Model `.gguf` weights, auto-generated `.anm_shadow_*.bin` caches, and compiled `llama-server` binaries are excluded from git for size; place GGUFs in `models/` and `llama-server` in `bin/llama-cpp/` or `_llama_src/build/bin/`.)*
 
 ---
 
-## Índice Completo de Fases, Informes y Datos Crudos
+## Complete Phase Index & Raw Evidence
 
-| Fase | Tema | Informe Técnico | Datos Crudos |
+| Phase | Focus | Technical Report | Raw JSON Data |
 |---|---|---|---|
-| **Fase 1** | Investigación inicial, Roofline físico y prototipo 3-niveles CUDA | [INFORME_INVESTIGACION_ANM.md](docs/INFORME_INVESTIGACION_ANM.md) | [experiment_results.json](results/experiment_results.json) |
-| **Fase 2** | Integración real `llama.cpp` CUDA + Agente verificable | [FASE2_RESULTADOS_LLAMA_CUDA.md](docs/FASE2_RESULTADOS_LLAMA_CUDA.md) | [phase2_results.json](results/phase2_results.json) |
-| **Fase 3 / 3.5** | Duelo MoE vs Denso + Runtime CEMA con GBNF | [FASE3_DUELO_MOE_Y_CRITICA.md](docs/FASE3_DUELO_MOE_Y_CRITICA.md) | [phase3_results.json](results/phase3_results.json) · [phase35_results.json](results/phase35_results.json) |
-| **Fase 4** | QLoRA `masked-lm_head` (`38.2×` más rápido en 6.15 GB VRAM) + STaR | [FASE4_STAR_QLORA_Y_ROADMAP.md](docs/FASE4_STAR_QLORA_Y_ROADMAP.md) | [results/phase4/](results/phase4/regression_gate_results.json) |
-| **Fase 5** | Multi-LoRA (`systems`, `code`, `data`) + CLI | [FASE5_MULTILORA_Y_CLI.md](docs/FASE5_MULTILORA_Y_CLI.md) | [results/phase5/](results/phase5/phase5_eval_results.json) |
-| **Fase 6** | Optimización general + GraphMemory SQLite + 28 holdouts | [FASE6_OPTIMIZACION_Y_GRAFO.md](docs/FASE6_OPTIMIZACION_Y_GRAFO.md) | [results/phase6/](results/phase6/phase6_results.json) |
-| **Fase 7** | Turbo especulativo (`7B + 3 LoRAs`) + `--moe-cache-fit` (`30B`) | [FASE7_TURBO_ESPECULATIVO_Y_MOE_CACHE.md](docs/FASE7_TURBO_ESPECULATIVO_Y_MOE_CACHE.md) | [results/phase7/](results/phase7/phase7_speed_results.json) |
-| **Fase 8** | `Qwen3.5` Gated-DeltaNet + `DFlash2`, ORPO-STaR y Worker `0.21 ms` | [FASE8_FRONTERA_DFLASH2_ORPO_Y_CASCADA.md](docs/FASE8_FRONTERA_DFLASH2_ORPO_Y_CASCADA.md) | [results/phase8/](results/phase8/phase8_frontier_results.json) |
-| **Fase 9** | ANM-v7 Universal Core (4 familias + KV-prefix lock `23.9×`) | [FASE9_ANM_V7_UNIVERSAL_CORE.md](docs/FASE9_ANM_V7_UNIVERSAL_CORE.md) | [results/phase9/](results/phase9/phase9_universal_results.json) |
-| **Fase 10** | ANM-v8 Pure: MoE Extremo (`Top-6` + `DFlash` pico `88.2 tok/s`) e Hipocampo | [FASE10_MOE_EXTREMO_TOPK_DFLASH_Y_HIPOCAMPO.md](docs/FASE10_MOE_EXTREMO_TOPK_DFLASH_Y_HIPOCAMPO.md) | [results/phase10/](results/phase10/phase10_extreme_moe_results.json) |
-| **Fase 11A** | `DFlash p-min=0.55` (`77.3%` acc), `q4_0` vs `iq4_nl`, Tool REPL, Scorecards | [FASE11A_SPEC_GATE_GRAFO_Y_SCORECARDS.md](docs/FASE11A_SPEC_GATE_GRAFO_Y_SCORECARDS.md) | [results/phase11/](results/phase11/phase11a_results.json) |
-| **Fases 11B–13** | Stock PC vs `32K`, Acantilado `4.1 GiB`, 3-Niveles `18.6 GB` NVMe y Empaquetado | [FASE11B_12_13_PINNING_3NIVELES_Y_EMPAQUETADO.md](docs/FASE11B_12_13_PINNING_3NIVELES_Y_EMPAQUETADO.md) | [phase11b_context_and_stock.json](results/phase11/phase11b_context_and_stock.json) · [phase12_three_tier_nvme.json](results/phase12/phase12_three_tier_nvme.json) |
-| **Fase 14** | Hardening `ANM-v8.3`, Baseline Justo `--moe-cache-fit` @ 24K, KLD Real y Arquitectura `ANM-v9` (`SRAC + Water-Filling`) | [FASE14_HARDENING_BENCHMARKS_Y_ANM_V9.md](docs/FASE14_HARDENING_BENCHMARKS_Y_ANM_V9.md) | [exp1_ubatch_and_hybrid.json](results/phase14/exp1_ubatch_and_hybrid.json) · [exp2_kld_real.json](results/phase14/exp2_kld_real.json) · [exp3_pase_c_and_anm_v9_gates.json](results/phase14/exp3_pase_c_and_anm_v9_gates.json) |
-| **Fase 15** | **Parche C++ Real `ANM-v9 Idea 2` en `llama.cpp`:** Cold-Miss Skip (`2.32×` en `18.6 GB` 3-Tier), Poda sin Renorm (`2.45–4.95×` KLD) y GGUF Anidado `Base+P1` (`-20.7%` KLD vs `IQ3_XXS`) | [FASE15_ANM_V9_IDEA2_CPP_REAL.md](docs/FASE15_ANM_V9_IDEA2_CPP_REAL.md) | [exp15_1_all48_native_bitplanes.json](results/phase15/exp15_1_all48_native_bitplanes.json) · [exp15_2a_cold_skip_and_minw_kld.json](results/phase15/exp15_2a_cold_skip_and_minw_kld.json) · [exp15_2b_nested_p1_and_3tier_coldskip.json](results/phase15/exp15_2b_nested_p1_and_3tier_coldskip.json) |
-| **Fase 16** | **Escalado `122B Q4_K_M` en A100 40 GB (`3.01×`) + KLD real `-ub 1` (`3.68×` ↓ KLD) + Auditoría Claude Opus (`C1/C2/M3/M5/M6`) + Monografía PDF** | [FASE16_A100_122B_SCALING_PROOF.md](docs/FASE16_A100_122B_SCALING_PROOF.md) · [PDF (10 págs)](docs/ANM_Arquitectura_e_Investigacion_Completa.pdf) | [anm_a100_122b_results.json](results/phase16/anm_a100_122b_results.json) · [exp16_2_true_coldskip_kld_ub1.json](results/phase16/exp16_2_true_coldskip_kld_ub1.json) |
-| **Parche C++** | Parche reproducible ANM-v9 Idea 2 sobre `llama.cpp` `69018f9` (`+207/-13` líneas) | [anm_v9_idea2_llama_cpp.patch](patches/anm_v9_idea2_llama_cpp.patch) | — |
-| **RFC C++** | Parche Layer-Adaptive Top-K para `llama.cpp` | [RFC_LAYER_ADAPTIVE_TOPK_LLAMACPP.md](docs/RFC_LAYER_ADAPTIVE_TOPK_LLAMACPP.md) | — |
+| **Phase 20** | **`ANM-v12` Universal:** Theory 1 (`DualGraph` + `SurgicalGate`), Theory 2 (`ColdShadow` + `AutoQ2K` 1-File) & Rust Harness v0.3 | [PHASE20_THEORY1_THEORY2_UNIVERSAL.md](docs/PHASE20_THEORY1_THEORY2_UNIVERSAL.md) | [exp20_1](results/phase20/exp20_1_theory1_surgicalgate.json) · [exp20_2_qwen3](results/phase20/exp20_2_theory2_qwen3_lab.json) · [exp20_2_glm47](results/phase20/exp20_2_theory2_glm47_lab.json) · [exp20_3](results/phase20/exp20_3_theory2_coldshadow_bench.json) |
+| **Phase 19** | **`ANM-v11`:** `SpecCache`, `SpecGate v2` (Dual GPU Router-Mass + Logit Gate) & `HumanEval/0..99` (`91%` @ `1.78×`) | [PHASE19_ANM_SPECCACHE_SPECGATE.md](docs/PHASE19_ANM_SPECCACHE_SPECGATE.md) | [exp19_1](results/phase19/exp19_1_speccache_gate.json) · [exp19_2](results/phase19/exp19_2_specgate_bench.json) · [humaneval_v2](results/phase19/humaneval_100_anm_v11_specgate_v2_100.json) |
+| **Phase 18** | **`ANM-v10`:** Zero-WDDM Direct-Split, Mass-Adaptive ColdSkip, Bookend Protection & `HumanEval/0..99` | [PHASE18_ANM_V10_ARCHITECTURE.md](docs/PHASE18_ANM_V10_ARCHITECTURE.md) | [exp18_v10_ablation.json](results/phase18/exp18_v10_ablation.json) · [humaneval_stock](results/phase18/humaneval_100_stock_top8.json) · [humaneval_v9](results/phase18/humaneval_100_anm_v9_coldskip.json) · [humaneval_v10](results/phase18/humaneval_100_anm_v10_best.json) |
+| **Phase 17** | **`ANM-v9` Idea 1 (`SRAC`):** Async Staggered Residual Pipeline (`3.39×` NVMe) & Last-Layer Flush Law (`9.34×` ↓ KLD) | [PHASE17_SRAC_IDEA1.md](docs/PHASE17_SRAC_IDEA1.md) · [AUDIT_PHASES_1_TO_17.md](docs/AUDIT_PHASES_1_TO_17.md) | [exp17_1_srac_gate1_kld.json](results/phase17/exp17_1_srac_gate1_kld.json) · [exp17_2_async_srac_bench.json](results/phase17/exp17_2_async_srac_bench.json) |
+| **Phase 16** | `122B Q4_K_M` (`76.54 GB`) Scaling on `A100-40GB` (`3.01×`), true `-ub 1` KLD & Architecture PDF | [FASE16_A100_122B_SCALING_PROOF.md](docs/FASE16_A100_122B_SCALING_PROOF.md) · [PDF (ES, 10p)](docs/ANM_Arquitectura_e_Investigacion_Completa.pdf) | [anm_a100_122b_results.json](results/phase16/anm_a100_122b_results.json) · [exp16_2](results/phase16/exp16_2_true_coldskip_kld_ub1.json) |
+| **Phase 15** | `ANM-v9` Idea 2 C++ Cold-Miss Skip (`2.32×` NVMe) & Single-Copy Nested Bit-Planes (`Base+P1`) | [FASE15_ANM_V9_IDEA2_CPP_REAL.md](docs/FASE15_ANM_V9_IDEA2_CPP_REAL.md) | [exp15_2a](results/phase15/exp15_2a_cold_skip_and_minw_kld.json) · [exp15_2b](results/phase15/exp15_2b_nested_p1_and_3tier_coldskip.json) |
+| **Phase 14** | Hardened Core `ANM-v8.3`, Fair `--moe-cache-fit` @ 24K Filled, `-ub 2048` Prefill & Real KLD | [FASE14_HARDENING_BENCHMARKS_Y_ANM_V9.md](docs/FASE14_HARDENING_BENCHMARKS_Y_ANM_V9.md) | [exp1](results/phase14/exp1_ubatch_and_hybrid.json) · [exp2](results/phase14/exp2_kld_real.json) · [exp3](results/phase14/exp3_pase_c_and_anm_v9_gates.json) |
+| **Phases 1–13** | Roofline Calibration, QLoRA `masked-lm_head`, Multi-LoRA, `DFlash2`, `32K` Context & 3-Tier NVMe | [`docs/`](docs/) · [RFC-01](docs/RFC_LAYER_ADAPTIVE_TOPK_LLAMACPP.md) | [`results/`](results/) |
+| **C++ Patches** | Reproducible unified diffs on `llama.cpp 69018f9` | [v12 (Latest)](patches/anm_v12_theory1_theory2_llama_cpp.patch) · [v11](patches/anm_v11_speccache_specgate_llama_cpp.patch) · [v9/v10](patches/anm_v9_v10_llama_cpp.patch) · [v9 Idea 2](patches/anm_v9_idea2_llama_cpp.patch) | — |
 
 ---
 
-## Estructura del Proyecto
-- `anm/core/` — Runtime limpio universal (`registry.py`, `backend.py`, `memory.py`, `sandbox.py`, `router.py`, `agent.py`, `server.py`).
-- `anm/` — CLI (`__main__.py`), generador de scorecards (`scorecard.py`), grafo (`graph_memory.py`), física Roofline (`roofline.py`), cuantización y gestor de memoria.
-- `experiments/` — Todos los scripts reproducibles de benchmarks y entrenamiento de Fases 1–12.
-- `docs/` — Informes científicos completos por fase y RFCs.
-- `results/` — Todos los JSON de benchmarks, datasets STaR/ORPO y tarjetas PNG en `results/scorecards/`.
-- `tests/` — Suite automatizada `unittest`.
+## Repository Layout
+- `harness/` — Native Rust desktop app + Axum OpenAI-compatible server (`src/`) and React + Tailwind + Motion UI (`ui/`).
+- `patches/` — Clean, reproducible UTF-8 diffs against upstream `llama.cpp` (`69018f9`).
+- `anm/core/` — Hardened Python universal runtime (`registry.py`, `backend.py`, `memory.py`, `sandbox.py`, `router.py`, `agent.py`, `server.py`).
+- `anm/` — CLI entrypoint (`__main__.py`), publication scorecard renderer (`scorecard.py`), SQLite graph memory (`graph_memory.py`), and early research prototypes (`roofline.py`, `quant.py`, `v9_prototype.py`).
+- `experiments/` — End-to-end reproducible benchmark and ablation scripts (Phases 1–20).
+- `docs/` — Phase technical reports and RFCs.
+- `results/` — Raw JSON benchmark outputs and generated PNG scorecards in `results/scorecards/`.
+- `tests/` — Automated Python unit and integration tests (`test_anm.py`, `test_harness_integration.py`).

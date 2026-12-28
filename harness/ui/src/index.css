@@ -1,0 +1,306 @@
+@import "tailwindcss";
+
+/* ============================================================================
+   ANM Harness v0.3 — Atmospheric Obsidian Noir (Default) + Gallery Light Toggle
+   Inspired by calm high-craft operator workspaces (Decepticon / Linear / DSH).
+   All foreground & muted tokens WCAG AA >= 4.5:1 verified.
+   ============================================================================ */
+
+:root,
+[data-theme="dark"] {
+  --frame: #0b0c0e;
+  --canvas: #141619;
+  --canvas-2: #1a1d21;
+  --surface: #181a1e;
+  --surface-2: #21242a;
+  --terminal: #08090b;
+  --inset: #101215;
+
+  --ink: #f3f4f6;
+  --muted: #a1a8b4;
+  --subtle: #9299a6;
+
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.14);
+  --line-focus: rgba(255, 255, 255, 0.28);
+
+  --pill-bg: rgba(255, 255, 255, 0.06);
+  --pill-active-bg: rgba(255, 255, 255, 0.14);
+  --pill-active-ink: #ffffff;
+
+  --cta-bg: #f3f4f6;
+  --cta-fg: #0b0c0e;
+  --cta-hover: #dcdfe4;
+  --track-fill: #e5e7eb;
+
+  --mist-radial: radial-gradient(
+    ellipse 80% 55% at 62% 58%,
+    rgba(255, 255, 255, 0.065) 0%,
+    rgba(255, 255, 255, 0.022) 45%,
+    rgba(11, 12, 14, 0) 78%
+  );
+  --specular: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --shadow-canvas: 0 24px 60px rgba(0, 0, 0, 0.55);
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+
+  --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+[data-theme="light"] {
+  --frame: #efeff1;
+  --canvas: #fafafa;
+  --canvas-2: #f2f2f4;
+  --surface: #ffffff;
+  --surface-2: #ececef;
+  --terminal: #101215;
+  --inset: #e7e7ea;
+
+  --ink: #0c0d0f;
+  --muted: #4b5059;
+  --subtle: #5c626d;
+
+  --line: rgba(12, 13, 15, 0.09);
+  --line-strong: rgba(12, 13, 15, 0.18);
+  --line-focus: rgba(12, 13, 15, 0.38);
+
+  --pill-bg: rgba(12, 13, 15, 0.05);
+  --pill-active-bg: #141619;
+  --pill-active-ink: #ffffff;
+
+  --cta-bg: #111317;
+  --cta-fg: #ffffff;
+  --cta-hover: #252931;
+  --track-fill: #181a1e;
+
+  --mist-radial: radial-gradient(
+    ellipse 80% 55% at 62% 58%,
+    rgba(12, 13, 15, 0.04) 0%,
+    rgba(12, 13, 15, 0.012) 48%,
+    rgba(250, 250, 250, 0) 78%
+  );
+  --specular: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --shadow-canvas: 0 10px 30px rgba(12, 13, 15, 0.06);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: dark;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  background: var(--frame);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  line-height: 1.55;
+  overflow: hidden;
+}
+
+::selection {
+  background: var(--cta-bg);
+  color: var(--cta-fg);
+}
+
+code,
+pre,
+.mono {
+  font-family: var(--font-mono);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Atmospheric Workspace Pane (flush split pane — lets inner widgets breathe with zero nested cards) */
+.anm-stage-canvas {
+  background-color: var(--canvas);
+  background-image: var(--mist-radial);
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+}
+
+/* Quiet Tactile Buttons (Emil Kowalski press feedback) */
+.anm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  transition: transform 150ms var(--ease-out), background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+}
+
+.anm-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.anm-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.anm-btn:focus-visible,
+.anm-input:focus-visible,
+.anm-select:focus-visible {
+  outline: 1.5px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.anm-btn-primary {
+  background: var(--cta-bg);
+  color: var(--cta-fg);
+  border-color: var(--cta-bg);
+}
+
+.anm-btn-ghost {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .anm-btn-primary:hover:not(:disabled) {
+    background: var(--cta-hover);
+    border-color: var(--cta-hover);
+  }
+  .anm-btn:not(.anm-btn-primary):hover:not(:disabled) {
+    background: var(--surface-2);
+    border-color: var(--line-strong);
+    color: var(--ink);
+  }
+}
+
+.anm-btn-sm {
+  min-height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+
+.anm-input,
+.anm-select {
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--inset);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.anm-input::placeholder {
+  color: var(--subtle);
+  opacity: 1;
+}
+
+.anm-select option {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+/* Recessed floating composer (Decepticon style) */
+.anm-composer {
+  background: color-mix(in srgb, var(--inset) 86%, transparent);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  transition: border-color 180ms ease;
+}
+
+.anm-composer:focus-within {
+  border-color: var(--line-focus);
+}
+
+@keyframes anm-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.anm-popover {
+  animation: anm-pop-in 145ms var(--ease-out) both;
+}
+
+@keyframes anm-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(280%);
+  }
+}
+
+.anm-indeterminate-bar {
+  width: 38%;
+  animation: anm-indeterminate 1.35s var(--ease-in-out) infinite;
+  will-change: transform;
+}
+
+/* Dock widgets inside right rail */
+.anm-dock-well {
+  background: var(--surface-2);
+  border-radius: 12px;
+}
+
+.anm-terminal-well {
+  background: var(--terminal);
+  color: #e5e7eb;
+  border-radius: 12px;
+}
+
+/* Ultra-quiet scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

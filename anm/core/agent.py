@@ -46,6 +46,14 @@ INVARIANT_SYSTEM_PROMPT = (
     "para redactar una única respuesta final coherente y verificada."
 )
 
+INVARIANT_SYSTEM_PROMPT_NO_TOOLS = (
+    "Eres ANM, un asistente técnico de inteligencia artificial local. "
+    "Responde en el idioma del usuario con precisión, claridad y rigor. "
+    "No inventes datos, fechas ni salidas de ejecución a mano; si no tienes certeza real, dilo explícitamente. "
+    "Para solicitudes de diseño web o mockups UI inspirados en marcas conocidas, entrega directamente el código "
+    "solicitado usando placeholders SVG/CSS limpios sin sermones ni avisos innecesarios."
+)
+
 _RESIDUAL_TOOL_RE = re.compile(r"<run_python>[\s\S]*?(?:</run_python>|$)", re.I)
 
 
@@ -145,7 +153,7 @@ class UniversalAgent:
             if self.engine is not None:
                 self.engine.stop()
                 self.engine = None
-            prof = apply_ctx_mode(self.profiles[model_id], new_mode)
+            prof = apply_ctx_mode(self.profiles[model_id], new_mode, explicit=(ctx_mode is not None))
             eng = UniversalEngine(self.server_bin, prof, kv_disk_dir=self.kv_disk_dir, parallel_slots=2)
             try:
                 eng.start()
@@ -200,6 +208,10 @@ class UniversalAgent:
         use_history: bool = True,
         is_continue: bool = False,
         enable_tools: bool = True,
+        messages_override: Optional[list[dict[str, str]]] = None,
+        max_tokens_override: Optional[int] = None,
+        temperature_override: Optional[float] = None,
+        stop_override: Optional[list[str]] = None,
     ) -> Generator[dict[str, Any], None, dict[str, Any]]:
         """Stream a 100% pure turn with per-request CancelHandle, client-side tool stops, & zero auto-code exec."""
         self.idle.cancel()
@@ -230,24 +242,39 @@ class UniversalAgent:
                     "model_id": prof.model_id,
                 }
 
+                sys_prompt = INVARIANT_SYSTEM_PROMPT if enable_tools else INVARIANT_SYSTEM_PROMPT_NO_TOOLS
                 eff_prompt = (
                     "Continúa exactamente desde el último carácter donde te cortaste, sin repetir nada anterior "
                     "y sin volver a abrir ```html ni encabezados duplicados. Cierra el bloque correctamente al terminar."
                     if is_continue
                     else prompt
                 )
-                if use_history:
+                if messages_override is not None:
+                    exact_user_sent = eff_prompt
+                    round_init_msgs = list(messages_override)
+                    if not any(m.get("role") == "system" for m in round_init_msgs):
+                        round_init_msgs.insert(0, {"role": "system", "content": sys_prompt})
+                    msgs = round_init_msgs
+                elif use_history:
                     msgs, exact_user_sent = self.memory.build_messages(
-                        INVARIANT_SYSTEM_PROMPT,
+                        sys_prompt,
                         eff_prompt,
                         inject_recall=not is_continue,
                     )
                 else:
                     exact_user_sent = eff_prompt
-                    msgs = [{"role": "system", "content": INVARIANT_SYSTEM_PROMPT}, {"role": "user", "content": exact_user_sent}]
+                    msgs = [{"role": "system", "content": sys_prompt}, {"role": "user", "content": exact_user_sent}]
 
-                max_tok = 4096 if (is_continue or dec.intent == "code") else (3584 if think_active else 2048)
-                temp = 0.15 if (is_continue or dec.intent == "code") else (0.2 if think_active else 0.3)
+                max_tok = (
+                    int(max_tokens_override)
+                    if max_tokens_override is not None
+                    else (4096 if (is_continue or dec.intent == "code") else (3584 if think_active else 2048))
+                )
+                temp = (
+                    float(temperature_override)
+                    if temperature_override is not None
+                    else (0.15 if (is_continue or dec.intent == "code") else (0.2 if think_active else 0.3))
+                )
 
                 # Multi-round client-side `<run_python>` tool loop (up to 2 tool rounds, strictly opt-in)
                 round_msgs = list(msgs)
@@ -262,6 +289,9 @@ class UniversalAgent:
 
                 max_tool_rounds = 2 if (enable_tools and not is_continue) else 0
                 max_cached_tokens = 0
+                total_pred_tokens = 0
+                total_draft_n = 0
+                total_draft_acc = 0
                 for rnd in range(max_tool_rounds + 1):
                     can_stop_tool = enable_tools and (rnd < max_tool_rounds)
                     stop_sub = "</run_python>" if can_stop_tool else ("<run_python>" if used_reflexive_tool else None)
@@ -273,6 +303,7 @@ class UniversalAgent:
                         lora_domain=None,
                         logprobs=True,
                         abort_event=req_cancel,
+                        stop=stop_override if rnd == 0 else None,
                         client_stop_substr=stop_sub,
                         id_slot=slot_id,
                     )
@@ -286,6 +317,9 @@ class UniversalAgent:
                         first_res = cur_res
                     final_res = cur_res
                     max_cached_tokens = max(max_cached_tokens, cur_res.cached_tokens)
+                    total_pred_tokens += cur_res.predicted_tokens
+                    total_draft_n += cur_res.draft_n
+                    total_draft_acc += cur_res.draft_accepted
                     denom = cur_res.cached_tokens + cur_res.prompt_tokens
                     if denom > 0:
                         kv_ratios.append(round(cur_res.cached_tokens / denom, 4))
@@ -340,9 +374,10 @@ class UniversalAgent:
                 assert first_res is not None and final_res is not None
                 final_text = _RESIDUAL_TOOL_RE.sub("", final_res.text).strip() if used_reflexive_tool else final_res.text
 
-                # Fast (<0.5 ms) AST syntax-ONLY guard on Python code blocks (NEVER executes code!)
+                # Fast (<0.5 ms) AST syntax-ONLY guard on Python code blocks (NEVER executes code; skipped when tools disabled)
                 if (
-                    final_res.finish_reason != "length"
+                    enable_tools
+                    and final_res.finish_reason != "length"
                     and not final_res.aborted
                     and "```python" in final_text.lower()
                 ):
@@ -381,14 +416,16 @@ class UniversalAgent:
                                     pass
 
                 # Record EXACT transcript sent to KV cache so Turn N+1 retains maximum cache hits
-                if use_history and final_text.strip():
+                if use_history and final_text.strip() and not final_res.aborted:
                     appended_history.append({"role": "assistant", "content": final_text})
-                    self.memory.add_messages(appended_history, verified_tool_output=sb_out if sb_ok else "")
-                    self.memory.last_total_tokens = (
-                        final_res.cached_tokens + final_res.prompt_tokens + final_res.predicted_tokens
-                        if final_res.prompt_tokens > 0
-                        else 0
+                    self.memory.add_messages(
+                        appended_history,
+                        verified_tool_output=sb_out if sb_ok else "",
+                        is_continue=is_continue,
                     )
+                    seen_prompt_total = final_res.cached_tokens + final_res.prompt_tokens
+                    if seen_prompt_total > 0:
+                        self.memory.last_total_tokens = seen_prompt_total + final_res.predicted_tokens
 
                 has_markup = any(
                     tag in final_text.lower()
@@ -418,7 +455,7 @@ class UniversalAgent:
                     "sandbox_stdout": sb_out,
                     "sandbox_ok": sb_ok,
                     "sandbox_ms": sb_ms,
-                    "tokens": final_res.predicted_tokens,
+                    "tokens": total_pred_tokens,
                     "prompt_tokens": first_res.prompt_tokens or final_res.prompt_tokens,
                     "cached_tokens": max_cached_tokens,
                     "kv_hit_ratios": kv_ratios,
@@ -432,8 +469,8 @@ class UniversalAgent:
                     "finish_reason": final_res.finish_reason,
                     "truncated": truncated,
                     "aborted": final_res.aborted,
-                    "draft_n": final_res.draft_n,
-                    "draft_acc": final_res.draft_accepted,
+                    "draft_n": total_draft_n,
+                    "draft_acc": total_draft_acc,
                     "vram_mib": query_vram_mib(),
                 }
                 self._log_telemetry(rec)

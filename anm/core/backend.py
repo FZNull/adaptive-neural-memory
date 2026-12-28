@@ -101,12 +101,14 @@ def query_vram_mib() -> int:
 
 
 def resolve_llama_server_bin(root: Path) -> Path:
-    """Prefer explicit env override, then local patched ANM-v9 build, else stock `bin/llama-cpp`."""
+    """Prefer explicit env override, then local patched ANM build (with llama.dll), else stock `bin/llama-cpp`."""
     override = os.environ.get("ANM_LLAMA_SERVER_BIN")
     if override and Path(override).exists():
-        return Path(override)
+        ov_p = Path(override)
+        if (ov_p.parent / "llama.dll").exists():
+            return ov_p
     patched = root / "_llama_src" / "build" / "bin" / "llama-server.exe"
-    if patched.exists():
+    if patched.exists() and (patched.parent / "llama.dll").exists():
         return patched
     return root / "bin" / "llama-cpp" / "llama-server.exe"
 
@@ -166,17 +168,33 @@ class UniversalEngine:
         self.effective_moe_cache_mib: Optional[int] = None
 
     def build_subprocess_env(self, base_env: Optional[dict[str, str]] = None) -> dict[str, str]:
-        """Build child-process env with Phase 15 ANM-v9 tuning flags without mutating `os.environ`."""
+        """Build child-process env with Phase 15/17/18 ANM-v9/v10 tuning flags without mutating `os.environ`."""
         env = dict(os.environ if base_env is None else base_env)
         p = self.profile
         if p.moe_cache_in_graph is not None and "LLAMA_MOE_CACHE_IN_GRAPH" not in env:
             env["LLAMA_MOE_CACHE_IN_GRAPH"] = "1" if p.moe_cache_in_graph else "0"
+        if p.anm_topk_min_w is not None and "ANM_TOPK_MIN_W" not in env:
+            env["ANM_TOPK_MIN_W"] = f"{p.anm_topk_min_w:.4f}"
         if p.anm_cold_min_w is not None and "ANM_COLD_MIN_W" not in env:
             env["ANM_COLD_MIN_W"] = f"{p.anm_cold_min_w:.4f}"
+        if p.anm_cold_mass_keep is not None and "ANM_COLD_MASS_KEEP" not in env:
+            env["ANM_COLD_MASS_KEEP"] = f"{p.anm_cold_mass_keep:.4f}"
         if p.anm_p1_topk is not None and "ANM_P1_TOPK" not in env:
             env["ANM_P1_TOPK"] = str(p.anm_p1_topk)
         if p.anm_p1_bookend is not None and "ANM_P1_BOOKEND" not in env:
             env["ANM_P1_BOOKEND"] = str(p.anm_p1_bookend)
+        if p.anm_srac_async is not None and "ANM_SRAC_ASYNC" not in env:
+            env["ANM_SRAC_ASYNC"] = "1" if p.anm_srac_async else "0"
+        if p.anm_srac_alpha is not None and "ANM_SRAC_ALPHA" not in env:
+            env["ANM_SRAC_ALPHA"] = f"{p.anm_srac_alpha:.4f}"
+        if p.anm_srac_delay is not None and "ANM_SRAC_DELAY" not in env:
+            env["ANM_SRAC_DELAY"] = str(p.anm_srac_delay)
+        if p.anm_srac_flush_last is not None and "ANM_SRAC_FLUSH_LAST" not in env:
+            env["ANM_SRAC_FLUSH_LAST"] = "1" if p.anm_srac_flush_last else "0"
+        if p.anm_cache_bookend_protect is not None and "ANM_CACHE_BOOKEND_PROTECT" not in env:
+            env["ANM_CACHE_BOOKEND_PROTECT"] = str(p.anm_cache_bookend_protect)
+        if p.anm_cache_no_evict_batch_gt is not None and "ANM_CACHE_NO_EVICT_BATCH_GT" not in env:
+            env["ANM_CACHE_NO_EVICT_BATCH_GT"] = str(p.anm_cache_no_evict_batch_gt)
         return env
 
     def _compute_safe_moe_cache_mib(self) -> Optional[int]:

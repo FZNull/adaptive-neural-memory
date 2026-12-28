@@ -41,11 +41,19 @@ class ModelProfile:
     override_tensors: tuple[str, ...] = ()
     # Dynamic Top-K / GGUF KV overrides
     override_kv: tuple[str, ...] = ()
-    # Phase 15 ANM-v9 C++ runtime options (applied via subprocess env without mutating process env)
+    # Phase 15/17/18 ANM-v9/v10 C++ runtime options (applied via subprocess env without mutating process env)
     moe_cache_in_graph: Optional[bool] = None
+    anm_topk_min_w: Optional[float] = None
     anm_cold_min_w: Optional[float] = None
+    anm_cold_mass_keep: Optional[float] = None
     anm_p1_topk: Optional[int] = None
     anm_p1_bookend: Optional[int] = None
+    anm_srac_async: Optional[bool] = None
+    anm_srac_alpha: Optional[float] = None
+    anm_srac_delay: Optional[int] = None
+    anm_srac_flush_last: Optional[bool] = None
+    anm_cache_bookend_protect: Optional[int] = None
+    anm_cache_no_evict_batch_gt: Optional[int] = None
     # Speculative decoding options
     spec_type: Optional[str] = None
     draft_model_path: Optional[Path] = None
@@ -62,10 +70,20 @@ class ModelProfile:
     lora_domain_ids: dict[str, int] = field(default_factory=dict)
 
 
-def apply_ctx_mode(profile: ModelProfile, ctx_mode: str = "32k") -> ModelProfile:
-    """Switch cleanly between `32k` (Long Context default) and `8k` (Turbo Max Hot-Cache)."""
+def apply_ctx_mode(profile: ModelProfile, ctx_mode: str = "32k", explicit: bool = False) -> ModelProfile:
+    """Switch cleanly between `32k` (Long Context default), `16k`, and `8k` (Turbo Max Hot-Cache).
+
+    Preserves tuned 16K defaults on 3-tier/nested profiles (`iq3`, `q4_nvme`, `nested_p1`) when
+    the caller passes the default `"32k"` mode implicitly (`explicit=False`).
+    """
     mode = (ctx_mode or "32k").lower().strip()
     if mode not in ("8k", "16k", "32k"):
+        return profile
+    if not explicit and mode == "32k" and profile.model_id in (
+        "qwen3_30b_iq3",
+        "qwen3_30b_q4_nvme",
+        "qwen3_30b_nested_p1",
+    ):
         return profile
     if profile.family in ("qwen3_coder_moe", "qwen3_moe"):
         has_draft = profile.draft_model_path is not None
@@ -80,22 +98,38 @@ def apply_ctx_mode(profile: ModelProfile, ctx_mode: str = "32k") -> ModelProfile
     return profile
 
 
+def _has_patched_anm_binary(root: Path) -> bool:
+    import os
+
+    override = os.environ.get("ANM_LLAMA_SERVER_BIN")
+    if override:
+        ov_p = Path(override)
+        return ov_p.exists() and (ov_p.parent / "llama.dll").exists()
+    patched = root / "_llama_src" / "build" / "bin" / "llama-server.exe"
+    return patched.exists() and (patched.parent / "llama.dll").exists()
+
+
 def discover_models(root: Path) -> dict[str, ModelProfile]:
     """Scan `models/` and return all ready-to-run universal model profiles."""
     m = root / "models"
     profiles: dict[str, ModelProfile] = {}
-    has_anm_patch = (root / "_llama_src" / "build" / "bin" / "llama-server.exe").exists()
+    has_anm_patch = _has_patched_anm_binary(root)
 
     # 1. Qwen3.5-35B-A3B (10.61 GiB) — NEW FLAGSHIP! Hybrid Gated-DeltaNet + Sparse MoE (51 tok/s @ 24K filled, 69 tok/s short!)
     q35_35b = m / "qwen35_35b" / "Qwen3.5-35B-A3B-UD-IQ2_M.gguf"
     if q35_35b.exists():
         profiles["qwen35_35b_moe"] = ModelProfile(
             model_id="qwen35_35b_moe",
-            display_name="Qwen3.5-35B-A3B · 32K Hybrid DeltaNet+MoE (69 tok/s short · 50 tok/s @ 24K)",
+            display_name=(
+                "Qwen3.5-35B-A3B · 32K Hybrid DeltaNet+MoE · ANM ColdSkip 0.10"
+                if has_anm_patch
+                else "Qwen3.5-35B-A3B · 32K Hybrid DeltaNet+MoE · Top-6 Fallback"
+            ),
             family="qwen35_moe",
             arch_kind="sparse_moe",
             model_path=q35_35b,
             ctx_size=32768,
+            threads=6,
             cache_type_k="q4_0",
             cache_type_v="q4_0",
             ubatch_size=1024,
@@ -103,31 +137,38 @@ def discover_models(root: Path) -> dict[str, ModelProfile]:
             moe_cache_mib=4600,
             nonexpert_reserve_mib=1800,
             moe_cache_cpu_share=0.0,
-            override_kv=("qwen35moe.expert_used_count=int:6",),
+            override_kv=() if has_anm_patch else ("qwen35moe.expert_used_count=int:6",),
             moe_cache_in_graph=False,
+            anm_cold_min_w=0.10 if has_anm_patch else None,
             supports_thinking_toggle=True,
             needs_warmup=True,
         )
 
-    # 2. Qwen3-Coder-30B-A3B (10.09 GiB) — 32K Native VRAM + Top-6 + Gated DFlash p=0.55 + ub=1024 / draft_ub=256
+    # 2. Qwen3-Coder-30B-A3B (10.09 GiB) — 32K Native VRAM + ColdSkip 0.10 (fallback Top-6) + Gated DFlash p=0.55
     q3c_30b = m / "qwen3_coder" / "Qwen3-Coder-30B-A3B-Instruct-UD-IQ2_M.gguf"
     q3c_df = m / "drafts" / "Qwen3-Coder-30B-A3B-DFlash-Q4_K_M.gguf"
     if q3c_30b.exists():
         profiles["qwen3_coder_30b"] = ModelProfile(
             model_id="qwen3_coder_30b",
-            display_name="Qwen3-Coder-30B · 32K + Top-6 + DFlash p=0.55 (ub1024)",
+            display_name=(
+                "Qwen3-Coder-30B · 32K + ANM ColdSkip 0.10 + DFlash p=0.55"
+                if has_anm_patch
+                else "Qwen3-Coder-30B · 32K + Top-6 + DFlash p=0.55 (ub1024)"
+            ),
             family="qwen3_coder_moe",
             arch_kind="sparse_moe",
             model_path=q3c_30b,
             ctx_size=32768,
+            threads=6,
             cache_type_k="q4_0",
             cache_type_v="q4_0",
             ubatch_size=1024,
             cpu_moe=True,
             moe_cache_mib=4000 if q3c_df.exists() else 4400,
             moe_cache_cpu_share=0.0,
-            override_kv=("qwen3moe.expert_used_count=int:6",),
+            override_kv=() if has_anm_patch else ("qwen3moe.expert_used_count=int:6",),
             moe_cache_in_graph=False,
+            anm_cold_min_w=0.10 if has_anm_patch else None,
             spec_type="draft-dflash" if q3c_df.exists() else None,
             draft_model_path=q3c_df if q3c_df.exists() else None,
             draft_n_max=8 if q3c_df.exists() else None,
@@ -136,24 +177,30 @@ def discover_models(root: Path) -> dict[str, ModelProfile]:
             needs_warmup=True,
         )
 
-    # 3. Qwen3-30B-A3B-Instruct-2507 (10.10 GiB) — 32K Native VRAM + Top-6/ColdSkip + ub=1024 (70 tok/s short)
+    # 3. Qwen3-30B-A3B-Instruct-2507 (10.10 GiB) — 32K Native VRAM + ColdSkip 0.10 (fallback Top-6)
     q3_30b = m / "Qwen3-30B-A3B-Instruct-2507-UD-IQ2_M.gguf"
     if q3_30b.exists():
         profiles["qwen3_30b_moe"] = ModelProfile(
             model_id="qwen3_30b_moe",
-            display_name="Qwen3-30B-A3B · 32K + Top-6 HostPath (70 tok/s short)",
+            display_name=(
+                "Qwen3-30B-A3B · 32K + ANM ColdSkip 0.10 HostPath"
+                if has_anm_patch
+                else "Qwen3-30B-A3B · 32K + Top-6 HostPath (70 tok/s short)"
+            ),
             family="qwen3_moe",
             arch_kind="sparse_moe",
             model_path=q3_30b,
             ctx_size=32768,
+            threads=6,
             cache_type_k="q4_0",
             cache_type_v="q4_0",
             ubatch_size=1024,
             cpu_moe=True,
             moe_cache_mib=4400,
             moe_cache_cpu_share=0.0,
-            override_kv=("qwen3moe.expert_used_count=int:6",),
+            override_kv=() if has_anm_patch else ("qwen3moe.expert_used_count=int:6",),
             moe_cache_in_graph=False,
+            anm_cold_min_w=0.10 if has_anm_patch else None,
             needs_warmup=True,
         )
 
@@ -169,6 +216,7 @@ def discover_models(root: Path) -> dict[str, ModelProfile]:
             arch_kind="sparse_moe",
             model_path=q3_iq3,
             ctx_size=16384,
+            threads=6,
             cache_type_k="q4_0",
             cache_type_v="q4_0",
             ubatch_size=1024,
@@ -190,6 +238,7 @@ def discover_models(root: Path) -> dict[str, ModelProfile]:
             arch_kind="sparse_moe",
             model_path=q3_q4,
             ctx_size=16384,
+            threads=6,
             cache_type_k="q4_0",
             cache_type_v="q4_0",
             ubatch_size=1024,
@@ -280,6 +329,7 @@ def discover_models(root: Path) -> dict[str, ModelProfile]:
             arch_kind="mla_moe",
             model_path=glm_30b,
             ctx_size=16384,
+            threads=6,
             cache_type_k="q4_0",
             cache_type_v="q4_0",
             moe_cache_fit=True,

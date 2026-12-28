@@ -142,7 +142,7 @@ let lastBotDiv = null;
 function apiHeaders() {
   return { 'Content-Type': 'application/json', 'X-ANM-Token': ANM_TOKEN };
 }
-function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function formatMath(tex) {
   return tex
     .replace(/\\text\{([^}]*)\}/g, '$1')
@@ -273,7 +273,7 @@ async function refreshStatus() {
     if (s.ctx_mode) ctxSel.value = s.ctx_mode;
     const g = s.graph || {nodes:0, edges:0, fts_chunks:0, facts:0};
     const cacheTag = s.effective_moe_cache_mib ? ` · Cache MoE: <b>${s.effective_moe_cache_mib} MiB</b>` : '';
-    stats.innerHTML = `Modelo: <b>${s.model_id}</b> · Ctx: <b>${Math.round((s.ctx_size||0)/1024)}K</b>${cacheTag} · VRAM: <b>${s.vram_mib}/8188 MiB</b> (${s.free_vram_mib} libres) · Turnos: <b>${s.history_turns}</b> · FTS5: <b>${g.fts_chunks||0}</b> · Hechos: <b>${g.facts||0}</b>`;
+    stats.innerHTML = `Modelo: <b>${esc(s.model_id)}</b> · Ctx: <b>${Math.round((s.ctx_size||0)/1024)}K</b>${cacheTag} · VRAM: <b>${s.vram_mib}/8188 MiB</b> (${s.free_vram_mib} libres) · Turnos: <b>${s.history_turns}</b> · FTS5: <b>${g.fts_chunks||0}</b> · Hechos: <b>${g.facts||0}</b>`;
     if (s.idle_note && lastBotDiv && !lastBotDiv.querySelector('.idle-note')) {
       const n = document.createElement('div');
       n.className = 'idle-note';
@@ -558,10 +558,11 @@ def serve_v8(port: int = 8765, initial_model: str | None = None, ctx_mode: str =
                         json.dumps({"ok": sb.ok, "stdout": sb.stdout, "stderr": sb.stderr, "elapsed_ms": sb.elapsed_ms}).encode("utf-8"),
                     )
                 elif self.path == "/api/chat_stream":
-                    prompt = str(body.get("prompt", "")).strip()
-                    if not prompt:
-                        self._send(400, b'{"error":"empty_prompt"}')
+                    raw_prompt = body.get("prompt")
+                    if not isinstance(raw_prompt, str) or not raw_prompt.strip():
+                        self._send(400, b'{"error":"empty_or_invalid_prompt"}')
                         return
+                    prompt = raw_prompt.strip()
                     self.send_response(200)
                     self.send_header("Content-Type", "text/event-stream; charset=utf-8")
                     self.send_header("Cache-Control", "no-cache")
@@ -577,9 +578,20 @@ def serve_v8(port: int = 8765, initial_model: str | None = None, ctx_mode: str =
                         self.wfile.write(f"data: {json.dumps(ev, ensure_ascii=False)}\n\n".encode("utf-8"))
                         self.wfile.flush()
                 elif self.path == "/v1/chat/completions":
-                    msgs = body.get("messages") or []
-                    user_prompt = next((m.get("content", "") for m in reversed(msgs) if isinstance(m, dict) and m.get("role") == "user"), "")
+                    msgs = [
+                        {"role": str(m["role"]), "content": str(m["content"])}
+                        for m in (body.get("messages") or [])
+                        if isinstance(m, dict) and isinstance(m.get("role"), str) and isinstance(m.get("content"), str)
+                    ]
+                    if not msgs:
+                        self._send(400, b'{"error":"empty_messages"}')
+                        return
+                    user_prompt = next((m["content"] for m in reversed(msgs) if m["role"] == "user"), "")
                     stream = bool(body.get("stream", False))
+                    v1_max_tok = body.get("max_tokens")
+                    v1_temp = body.get("temperature")
+                    v1_stop = body.get("stop")
+                    stop_list = [v1_stop] if isinstance(v1_stop, str) else ([str(s) for s in v1_stop] if isinstance(v1_stop, list) else None)
                     cid = f"chatcmpl-anm-{int(time.time() * 1000)}"
                     mid = agent.engine.profile.model_id if agent.engine else "anm"
                     # Confused-deputy protection: tools ALWAYS OFF by default on /v1/*
@@ -589,7 +601,16 @@ def serve_v8(port: int = 8765, initial_model: str | None = None, ctx_mode: str =
                         self.send_header("Cache-Control", "no-cache")
                         self.end_headers()
                         headers_sent = True
-                        for ev in agent.stream_turn(user_prompt, use_history=False, enable_tools=False):
+                        rec_stream: dict[str, Any] = {}
+                        for ev in agent.stream_turn(
+                            user_prompt,
+                            use_history=False,
+                            enable_tools=False,
+                            messages_override=msgs,
+                            max_tokens_override=int(v1_max_tok) if isinstance(v1_max_tok, (int, float)) else None,
+                            temperature_override=float(v1_temp) if isinstance(v1_temp, (int, float)) else None,
+                            stop_override=stop_list,
+                        ):
                             if ev["type"] == "token":
                                 chunk = {
                                     "id": cid,
@@ -600,19 +621,31 @@ def serve_v8(port: int = 8765, initial_model: str | None = None, ctx_mode: str =
                                 }
                                 self.wfile.write(f"data: {json.dumps(chunk, ensure_ascii=False)}\n\n".encode("utf-8"))
                                 self.wfile.flush()
+                            elif ev["type"] == "done":
+                                rec_stream = ev["record"]
                         end_chunk = {
                             "id": cid,
                             "object": "chat.completion.chunk",
                             "model": mid,
-                            "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+                            "choices": [{"index": 0, "delta": {}, "finish_reason": rec_stream.get("finish_reason", "stop")}],
                         }
                         self.wfile.write(f"data: {json.dumps(end_chunk)}\n\ndata: [DONE]\n\n".encode("utf-8"))
                         self.wfile.flush()
                     else:
                         rec: dict[str, Any] = {}
-                        for ev in agent.stream_turn(user_prompt, use_history=False, enable_tools=False):
+                        for ev in agent.stream_turn(
+                            user_prompt,
+                            use_history=False,
+                            enable_tools=False,
+                            messages_override=msgs,
+                            max_tokens_override=int(v1_max_tok) if isinstance(v1_max_tok, (int, float)) else None,
+                            temperature_override=float(v1_temp) if isinstance(v1_temp, (int, float)) else None,
+                            stop_override=stop_list,
+                        ):
                             if ev["type"] == "done":
                                 rec = ev["record"]
+                        p_tok = int(rec.get("prompt_tokens", 0))
+                        c_tok = int(rec.get("tokens", 0))
                         resp_obj = {
                             "id": cid,
                             "object": "chat.completion",
@@ -620,7 +653,11 @@ def serve_v8(port: int = 8765, initial_model: str | None = None, ctx_mode: str =
                             "choices": [
                                 {"index": 0, "message": {"role": "assistant", "content": rec.get("answer", "")}, "finish_reason": rec.get("finish_reason", "stop")}
                             ],
-                            "usage": {"completion_tokens": rec.get("tokens", 0)},
+                            "usage": {
+                                "prompt_tokens": p_tok,
+                                "completion_tokens": c_tok,
+                                "total_tokens": p_tok + c_tok,
+                            },
                         }
                         self._send(200, json.dumps(resp_obj, ensure_ascii=False).encode("utf-8"))
                 else:

@@ -1,0 +1,181 @@
+//! Persistent per-model execution profiles, API key management, and verified Phase 18/19 benchmark loader.
+
+use crate::planner::FidelityMode;
+use rand::RngCore;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SavedModelProfile {
+    pub model_id: String,
+    pub preferred_mode: FidelityMode,
+    pub preferred_ctx: u32,
+    pub last_measured_tps: Option<f64>,
+    pub updated_at_unix: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct ProfileStore {
+    pub profiles: BTreeMap<String, SavedModelProfile>,
+}
+
+pub fn anm_data_dir() -> PathBuf {
+    let base = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local").join("share")))
+        .unwrap_or_else(|| PathBuf::from("."));
+    let dir = base.join("anm");
+    let _ = fs::create_dir_all(&dir);
+    dir
+}
+
+pub fn load_or_create_v1_api_key() -> String {
+    let key_path = anm_data_dir().join("api_key");
+    if let Ok(existing) = fs::read_to_string(&key_path) {
+        let trimmed = existing.trim();
+        if trimmed.len() >= 24 {
+            return trimmed.to_string();
+        }
+    }
+    let mut bytes = [0u8; 24];
+    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    let key = format!("anm_{}", hex::encode(bytes));
+    let _ = fs::write(&key_path, format!("{key}\n"));
+    key
+}
+
+pub fn load_profiles() -> ProfileStore {
+    let p = anm_data_dir().join("harness_profiles.json");
+    fs::read_to_string(p)
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_profiles(store: &ProfileStore) -> std::io::Result<()> {
+    let p = anm_data_dir().join("harness_profiles.json");
+    let raw = serde_json::to_string_pretty(store)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+    fs::write(p, raw)
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct HumanEvalRow {
+    pub label: String,
+    pub passed: u64,
+    pub total: u64,
+    pub pass_pct: f64,
+    pub avg_tps: f64,
+    pub wall_s: f64,
+    pub syntax_errors: u64,
+    pub assertion_errors: u64,
+    pub runtime_errors: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MultiArchRow {
+    pub model: String,
+    pub stock_tps: f64,
+    pub v9_tps: f64,
+    pub sg065_tps: f64,
+    pub sg080_cs_tps: f64,
+    pub best_speedup: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BenchmarkEvidence {
+    pub humaneval: Vec<HumanEvalRow>,
+    pub multi_arch: Vec<MultiArchRow>,
+    pub source_files: Vec<String>,
+}
+
+fn read_json(path: &Path) -> Option<Value> {
+    fs::read_to_string(path).ok().and_then(|s| serde_json::from_str(&s).ok())
+}
+
+pub fn load_benchmark_evidence(repo_root: &Path) -> BenchmarkEvidence {
+    let mut humaneval = Vec::new();
+    let mut multi_arch = Vec::new();
+    let mut source_files = Vec::new();
+
+    let he_files = [
+        ("Stock Top-8", "results/phase18/humaneval_100_stock_top8.json"),
+        ("ANM-v10 Mass0.90 + Bookend2", "results/phase18/humaneval_100_anm_v10_mass90_b2.json"),
+        ("ANM-v9 ColdSkip 0.10", "results/phase18/humaneval_100_anm_v9_coldskip.json"),
+        ("ANM-v11 SpecGate v2 (Dual GPU)", "results/phase19/humaneval_100_anm_v11_specgate_v2_100.json"),
+        ("ANM-v11 SpecGate v1 (Turbo)", "results/phase19/humaneval_100_anm_v11_specgate_v1_080.json"),
+    ];
+
+    for (label, rel) in he_files {
+        let full = repo_root.join(rel);
+        if let Some(val) = read_json(&full) {
+            if let Some(s) = val.get("summary") {
+                source_files.push(rel.to_string());
+                let eb = s.get("error_breakdown");
+                humaneval.push(HumanEvalRow {
+                    label: label.to_string(),
+                    passed: s.get("passed_count").and_then(Value::as_u64).unwrap_or(0),
+                    total: s.get("total").and_then(Value::as_u64).unwrap_or(100),
+                    pass_pct: s.get("pass_at_1_pct").and_then(Value::as_f64).unwrap_or(0.0),
+                    avg_tps: s.get("avg_decode_tps").and_then(Value::as_f64).unwrap_or(0.0),
+                    wall_s: s.get("total_wall_s").and_then(Value::as_f64).unwrap_or(0.0),
+                    syntax_errors: eb.and_then(|e| e.get("syntax")).and_then(Value::as_u64).unwrap_or(0),
+                    assertion_errors: eb.and_then(|e| e.get("assertion")).and_then(Value::as_u64).unwrap_or(0),
+                    runtime_errors: eb.and_then(|e| e.get("runtime")).and_then(Value::as_u64).unwrap_or(0),
+                });
+            }
+        }
+    }
+
+    let rel19 = "results/phase19/exp19_2_specgate_bench.json";
+    if let Some(val) = read_json(&repo_root.join(rel19)) {
+        if let Some(live) = val.get("live").and_then(Value::as_object) {
+            source_files.push(rel19.to_string());
+            let order = [
+                ("Qwen3_30B_Q4KM", "Qwen3-30B Q4_K_M (17.3 GB NVMe)"),
+                ("Qwen3_30B_IQ3XXS", "Qwen3-30B IQ3_XXS (12.0 GB RAM)"),
+                ("GLM47_Flash_IQ2M", "GLM-4.7-Flash IQ2_M (MLA MoE)"),
+                ("Qwen3_Coder_30B_IQ2M", "Qwen3-Coder-30B IQ2_M"),
+                ("Qwen35_35B_IQ2M", "Qwen3.5-35B IQ2_M (DeltaNet)"),
+            ];
+            for (key, display) in order {
+                if let Some(entry) = live.get(key) {
+                    let get_tps = |cfg: &str| {
+                        entry
+                            .get(cfg)
+                            .and_then(|c| c.get("avg_tok_s"))
+                            .and_then(Value::as_f64)
+                            .unwrap_or(0.0)
+                    };
+                    let stock = get_tps("Stock_Top8");
+                    let v9 = get_tps("ANM_v9_ColdSkip0.10");
+                    let sg65 = get_tps("SpecGate_0.65_S24");
+                    let sg80 = get_tps("SpecGate_0.80_ColdSkip0.10");
+                    let best = v9.max(sg65).max(sg80);
+                    let speedup = if stock > 0.0 {
+                        ((best / stock) * 100.0).round() / 100.0
+                    } else {
+                        1.0
+                    };
+                    multi_arch.push(MultiArchRow {
+                        model: display.to_string(),
+                        stock_tps: stock,
+                        v9_tps: v9,
+                        sg065_tps: sg65,
+                        sg080_cs_tps: sg80,
+                        best_speedup: speedup,
+                    });
+                }
+            }
+        }
+    }
+
+    BenchmarkEvidence {
+        humaneval,
+        multi_arch,
+        source_files,
+    }
+}

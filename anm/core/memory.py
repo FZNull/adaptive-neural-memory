@@ -218,7 +218,12 @@ class ConversationMemory:
                 )
             self.graph.conn.commit()
 
-    def add_messages(self, msgs: list[dict[str, str]], verified_tool_output: str = "") -> None:
+    def add_messages(
+        self,
+        msgs: list[dict[str, str]],
+        verified_tool_output: str = "",
+        is_continue: bool = False,
+    ) -> None:
         """Append exact sent/received turn messages to working window and index verbatim in SQLite FTS5."""
         with self._lock:
             self._turn_counter += 1
@@ -226,12 +231,13 @@ class ConversationMemory:
             for m in msgs:
                 self.history.append({"role": m["role"], "content": m["content"]})
                 self._history_turns.append(tidx)
-        for m in msgs:
-            if m["role"] == "user":
-                # Strip injected recall block & skip internal tool-feedback messages (prevents recall self-amplification)
-                raw_u = m["content"].split("\n\n[Memoria verificada relevante:", 1)[0].strip()
-                if raw_u and not raw_u.startswith(("Salida real de <run_python>", "Error/bloqueo en <run_python>")):
-                    self._index_turn_fts(tidx, "user", raw_u, verified=1)
+        if not is_continue:
+            for m in msgs:
+                if m["role"] == "user":
+                    # Strip injected recall block & skip internal tool-feedback messages (prevents recall self-amplification)
+                    raw_u = m["content"].split("\n\n[Memoria verificada relevante:", 1)[0].strip()
+                    if raw_u and not raw_u.startswith(("Salida real de <run_python>", "Error/bloqueo en <run_python>")):
+                        self._index_turn_fts(tidx, "user", raw_u, verified=1)
         if verified_tool_output.strip():
             self._index_turn_fts(tidx, "tool", verified_tool_output, verified=1)
 
@@ -254,9 +260,10 @@ class ConversationMemory:
             keep_pairs = [(m, t) for m, t in zip(self.history, self._history_turns) if t >= cutoff_turn]
             if not keep_pairs or keep_pairs[0][0]["role"] != "user":
                 return 0
+            prev_len = len(self.history)
             self.history = [m for m, _ in keep_pairs]
             self._history_turns = [t for _, t in keep_pairs]
-            self.last_total_tokens = int(est_tok * (len(self.history) / max(1, len(self.history) + n_drop_turns * 2)))
+            self.last_total_tokens = int(est_tok * (len(self.history) / max(1, prev_len)))
             self.consolidations_done += 1
             return n_drop_turns
 
@@ -280,15 +287,16 @@ class ConversationMemory:
         used_chars = 0
         q_terms = set(_WORD_RE.findall(query.lower())) - _STOPWORDS
 
-        # 1. Relevant versioned facts matching query terms
+        # 1. Relevant versioned facts matching query terms (cap so FTS5 archive also contributes when max_items >= 2)
+        fact_cap = max(1, max_items - 1) if max_items >= 2 else max_items
         for f in self.list_facts():
             f_str = f"{f['subject']}.{f['attr']} = {f['value']}"
             f_words = set(_WORD_RE.findall(f_str.lower()))
             if q_terms & f_words:
                 out.append(f"[Hecho] {f_str}")
                 used_chars += len(f_str)
-                if len(out) >= max_items or used_chars >= max_chars:
-                    return out
+                if len(out) >= fact_cap or used_chars >= max_chars:
+                    break
 
         # 2. BM25 search over FTS5 verbatim archive (excluding recent turns already in active window)
         fts_q = build_fts_query(query)
