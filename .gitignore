@@ -52,3 +52,5 @@ results/live_*.jsonl
 Thumbs.db
 .vscode/
 .idea/
+
+*.anm_hotset.bin

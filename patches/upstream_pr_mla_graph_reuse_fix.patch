@@ -1,0 +1,17 @@
+diff --git a/src/llama-graph.cpp b/src/llama-graph.cpp
+index 89c8407..a2b9284 100644
+--- a/src/llama-graph.cpp
++++ b/src/llama-graph.cpp
+@@ -795,7 +795,11 @@ bool llm_graph_input_attn_k::can_reuse_impl(const llm_graph_params & params) {
+ 
+     res &= self_k_idxs->ne[0] == params.ubatch.n_tokens;
+ 
+-    res &= can_reuse_attn_mask(self_attn_mask, mctx, params.ubatch, params.cparams);
++    // build_attn_inp_k_impl creates a raw KQ mask (rows == nullptr), so check can_reuse_kq_mask
++    // when rows is absent instead of failing when kv_unified + fused_kv_rows is active.
++    res &= self_attn_mask.rows != nullptr
++        ? can_reuse_attn_mask(self_attn_mask, mctx, params.ubatch, params.cparams)
++        : can_reuse_kq_mask(self_attn_mask.raw, mctx, params.ubatch, params.cparams);
+ 
+     return res;
+ }

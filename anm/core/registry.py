@@ -41,7 +41,7 @@ class ModelProfile:
     override_tensors: tuple[str, ...] = ()
     # Dynamic Top-K / GGUF KV overrides
     override_kv: tuple[str, ...] = ()
-    # Phase 15/17/18 ANM-v9/v10 C++ runtime options (applied via subprocess env without mutating process env)
+    # Phase 15/17/18/20/21 ANM-v9..v13 C++ runtime options (applied via subprocess env without mutating process env)
     moe_cache_in_graph: Optional[bool] = None
     anm_topk_min_w: Optional[float] = None
     anm_cold_min_w: Optional[float] = None
@@ -54,6 +54,25 @@ class ModelProfile:
     anm_srac_flush_last: Optional[bool] = None
     anm_cache_bookend_protect: Optional[int] = None
     anm_cache_no_evict_batch_gt: Optional[int] = None
+    # Phase 19/20/21 ANM-v11..v13 SpecGate + DualGraph + SurgicalGate + ColdShadow + N1/N3/H6 + Unified Preset
+    anm_profile: Optional[str] = None  # "exact" | "balanced" | "fast"
+    anm_specgate_conf: Optional[float] = None
+    anm_specgate_min_margin: Optional[float] = None
+    anm_specgate_min_avg_mass: Optional[float] = None
+    anm_specgate_min_layer_mass: Optional[float] = None
+    anm_specgate_max_top1_miss: Optional[int] = None
+    anm_specgate_max_streak: Optional[int] = None
+    anm_dual_graph: Optional[bool] = None
+    anm_surgical_tau: Optional[float] = None
+    anm_surgical_top1: Optional[bool] = None
+    anm_surgical_on_conf: Optional[bool] = None
+    anm_surgical_bookend_boost: Optional[float] = None
+    anm_shadow_auto: Optional[bool] = None
+    anm_shadow_vram_mib: Optional[int] = None
+    anm_shadow_promote: Optional[int] = None
+    anm_shadow_promote_w: Optional[float] = None
+    anm_hotset: Optional[bool] = None
+    anm_hotset_path: Optional[str] = None
     # Speculative decoding options
     spec_type: Optional[str] = None
     draft_model_path: Optional[Path] = None
@@ -140,6 +159,12 @@ def discover_models(root: Path) -> dict[str, ModelProfile]:
             override_kv=() if has_anm_patch else ("qwen35moe.expert_used_count=int:6",),
             moe_cache_in_graph=False,
             anm_cold_min_w=0.10 if has_anm_patch else None,
+            anm_cache_no_evict_batch_gt=8 if has_anm_patch else None,
+            anm_dual_graph=True if has_anm_patch else None,
+            anm_surgical_tau=0.75 if has_anm_patch else None,
+            anm_surgical_top1=True if has_anm_patch else None,
+            anm_surgical_bookend_boost=0.10 if has_anm_patch else None,
+            anm_hotset=True if has_anm_patch else None,
             supports_thinking_toggle=True,
             needs_warmup=True,
         )
@@ -233,7 +258,11 @@ def discover_models(root: Path) -> dict[str, ModelProfile]:
     if q3_q4.exists():
         profiles["qwen3_30b_q4_nvme"] = ModelProfile(
             model_id="qwen3_30b_q4_nvme",
-            display_name="Qwen3-30B-A3B Q4_K_M (18.6 GB) · 3-Niveles ANM-v9 ColdSkip (2.3x)" if has_anm_patch else "Qwen3-30B-A3B Q4_K_M (18.6 GB) · 3-Niveles NVMe→RAM→VRAM",
+            display_name=(
+                "Qwen3-30B-A3B Q4_K_M (18.6 GB) · ANM-v13 AutoQ2K+N3+HotSet (3.8x)"
+                if has_anm_patch
+                else "Qwen3-30B-A3B Q4_K_M (18.6 GB) · 3-Niveles NVMe→RAM→VRAM"
+            ),
             family="qwen3_moe",
             arch_kind="sparse_moe",
             model_path=q3_q4,
@@ -243,12 +272,27 @@ def discover_models(root: Path) -> dict[str, ModelProfile]:
             cache_type_v="q4_0",
             ubatch_size=1024,
             cpu_moe=True,
-            moe_cache_mib=4600,
+            moe_cache_mib=4800 if has_anm_patch else 4600,
             moe_cache_cpu_share=0.0,
             load_mode="mmap",
             override_kv=() if has_anm_patch else ("qwen3moe.expert_used_count=int:6",),
             moe_cache_in_graph=False,
-            anm_cold_min_w=0.10 if has_anm_patch else None,
+            anm_cache_no_evict_batch_gt=8 if has_anm_patch else None,
+            anm_specgate_conf=0.80 if has_anm_patch else None,
+            anm_specgate_min_avg_mass=0.85 if has_anm_patch else None,
+            anm_specgate_min_layer_mass=0.35 if has_anm_patch else None,
+            anm_specgate_max_top1_miss=2 if has_anm_patch else None,
+            anm_specgate_max_streak=16 if has_anm_patch else None,
+            anm_dual_graph=True if has_anm_patch else None,
+            anm_surgical_tau=0.75 if has_anm_patch else None,
+            anm_surgical_top1=True if has_anm_patch else None,
+            anm_surgical_on_conf=True if has_anm_patch else None,
+            anm_surgical_bookend_boost=0.10 if has_anm_patch else None,
+            anm_shadow_auto=True if has_anm_patch else None,
+            anm_shadow_vram_mib=1600 if has_anm_patch else None,
+            anm_shadow_promote=6 if has_anm_patch else None,
+            anm_shadow_promote_w=0.30 if has_anm_patch else None,
+            anm_hotset=True if has_anm_patch else None,
             needs_warmup=True,
         )
     # 2d. Phase 15 Single-Copy Nested Bit-Plane GGUF (UD-IQ2_M Base + Native q2_K Residual P1)
@@ -324,7 +368,11 @@ def discover_models(root: Path) -> dict[str, ModelProfile]:
     if glm_30b.exists():
         profiles["glm47_flash"] = ModelProfile(
             model_id="glm47_flash",
-            display_name="GLM-4.7-Flash · 30B-A3B MLA+MoE Hot-Cache",
+            display_name=(
+                "GLM-4.7-Flash · 30B-A3B MLA+MoE · ANM-v13 Dual+Surg+HotSet"
+                if has_anm_patch
+                else "GLM-4.7-Flash · 30B-A3B MLA+MoE Hot-Cache"
+            ),
             family="glm",
             arch_kind="mla_moe",
             model_path=glm_30b,
@@ -332,7 +380,21 @@ def discover_models(root: Path) -> dict[str, ModelProfile]:
             threads=6,
             cache_type_k="q4_0",
             cache_type_v="q4_0",
-            moe_cache_fit=True,
+            cpu_moe=True if has_anm_patch else False,
+            moe_cache_mib=4600 if has_anm_patch else None,
+            moe_cache_fit=not has_anm_patch,
+            anm_cache_no_evict_batch_gt=8 if has_anm_patch else None,
+            anm_specgate_conf=0.80 if has_anm_patch else None,
+            anm_specgate_min_avg_mass=0.85 if has_anm_patch else None,
+            anm_specgate_min_layer_mass=0.35 if has_anm_patch else None,
+            anm_specgate_max_top1_miss=2 if has_anm_patch else None,
+            anm_specgate_max_streak=16 if has_anm_patch else None,
+            anm_dual_graph=True if has_anm_patch else None,
+            anm_surgical_tau=0.75 if has_anm_patch else None,
+            anm_surgical_top1=True if has_anm_patch else None,
+            anm_surgical_on_conf=True if has_anm_patch else None,
+            anm_surgical_bookend_boost=0.10 if has_anm_patch else None,
+            anm_hotset=True if has_anm_patch else None,
             supports_thinking_toggle=True,
             needs_warmup=True,
         )
@@ -397,10 +459,12 @@ def discover_models(root: Path) -> dict[str, ModelProfile]:
         for gg in sorted(custom_dir.glob("*.gguf")):
             cid = "custom_" + gg.stem.lower().replace("-", "_").replace(".", "_")[:24]
             sz_gb = gg.stat().st_size / 1e9
-            is_moe = any(k in gg.name.lower() for k in ("moe", "a3b", "a4b", "mixtral", "glm-4.7"))
+            low = gg.name.lower()
+            is_moe = any(k in low for k in ("moe", "a3b", "a4b", "mixtral", "glm-4.7"))
+            is_fragile = any(k in low for k in ("iq1", "tq1", "tq2", "loop"))
             profiles[cid] = ModelProfile(
                 model_id=cid,
-                display_name=f"{gg.stem} ({sz_gb:.1f} GB · Auto)",
+                display_name=f"{gg.stem} ({sz_gb:.1f} GB · {'Exact Safe' if is_fragile else 'Auto'})",
                 family="generic",
                 arch_kind="sparse_moe" if is_moe else "dense",
                 model_path=gg,
@@ -408,7 +472,9 @@ def discover_models(root: Path) -> dict[str, ModelProfile]:
                 cache_type_k="q4_0",
                 cache_type_v="q4_0",
                 moe_cache_fit=is_moe,
-                spec_type=None if is_moe else "ngram-cache",
+                anm_hotset=(is_moe and has_anm_patch) or None,
+                anm_cache_no_evict_batch_gt=(8 if (is_moe and has_anm_patch) else None),
+                spec_type=None if (is_moe or is_fragile) else "ngram-cache",
                 needs_warmup=True,
             )
 

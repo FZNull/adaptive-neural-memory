@@ -2419,6 +2419,264 @@ def build_all_scorecards(root: Path) -> list[Path]:
         p20_b_tmp.unlink(missing_ok=True)
         written.append(p20_out)
 
+    # 13. Phase 21 — ANM-v13 / v13.1 (N1 HotSet, N3 AutoQ2K, MLA Reuse Fix, ANM_PROFILE & HumanEval 94% / 96%)
+    p21_e1 = root / "results" / "phase21" / "exp21_1_autoq2k_kld_and_v13_sweep.json"
+    p21_e2 = root / "results" / "phase21" / "exp21_2_multiarch_hotset_and_24k.json"
+    p21_e3 = root / "results" / "phase21" / "exp21_3_h4_lookahead_overlap.json"
+    p21_he100_fast = root / "results" / "phase21" / "humaneval_100_anm_v13_dual_surg.json"
+    p21_he100_bal = root / "results" / "phase21" / "humaneval_100_anm_v13_1_top1miss2.json"
+    p21_q4_st = root / "results" / "phase21" / "humaneval_25_q4km_stock.json"
+    p21_q4_v13_bal = root / "results" / "phase21" / "humaneval_25_q4km_anm_v13_1_top1miss2.json"
+    p18_st = root / "results" / "phase18" / "humaneval_100_stock_top8.json"
+    if all(p.exists() for p in (p21_e1, p21_e2, p21_e3, p21_he100_fast, p21_he100_bal, p21_q4_st, p21_q4_v13_bal, p18_st)):
+        e1 = _load_json(p21_e1)
+        e2 = _load_json(p21_e2)
+        e3 = _load_json(p21_e3)
+        he_bal = _load_json(p21_he100_bal)
+        he_fast = _load_json(p21_he100_fast)
+        q4_st = _load_json(p21_q4_st)
+        q4_v13 = _load_json(p21_q4_v13_bal)
+        he_st = _load_json(p18_st)
+
+        def _he_vram(d: dict) -> int:
+            vs = [r.get("vram_mib", 0) for r in d.get("results", []) if r.get("vram_mib", 0) > 0]
+            return max(vs) if vs else 0
+
+        s_bal, s_fast, s_st = he_bal["summary"], he_fast["summary"], he_st["summary"]
+        sq_v13, sq_st = q4_v13["summary"], q4_st["summary"]
+        k1 = e1["kld_autoq2k_vs_q4km"]
+        spd1 = e1["speed_v13"]
+
+        p21a_rows = (
+            ScorecardRow(
+                "Official Coding\nHumanEval Pass@1",
+                "Verified Unit-Test Pass@1",
+                "passed (% ↑)",
+                (
+                    f"{s_bal['passed_count']}/{s_bal['total']} ({s_bal['pass_at_1_pct']:.1f}%)",
+                    f"{s_fast['passed_count']}/{s_fast['total']} ({s_fast['pass_at_1_pct']:.1f}%)",
+                    f"{s_st['passed_count']}/{s_st['total']} ({s_st['pass_at_1_pct']:.1f}%)",
+                    f"{sq_v13['passed_count']}/{sq_v13['total']} ({sq_v13['pass_at_1_pct']:.1f}%)",
+                    f"{sq_st['passed_count']}/{sq_st['total']} ({sq_st['pass_at_1_pct']:.1f}%)",
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "Decode Speed\n(Same Cache MiB)",
+                "Average Decode Throughput",
+                "avg tok/s ↑",
+                (
+                    f"{s_bal['avg_decode_tps']:.2f} ({s_bal['avg_decode_tps']/s_st['avg_decode_tps']:.2f}×)",
+                    f"{s_fast['avg_decode_tps']:.2f} ({s_fast['avg_decode_tps']/s_st['avg_decode_tps']:.2f}×)",
+                    f"{s_st['avg_decode_tps']:.2f} (1.00×)",
+                    f"{sq_v13['avg_decode_tps']:.2f} ({sq_v13['avg_decode_tps']/sq_st['avg_decode_tps']:.2f}×)",
+                    f"{sq_st['avg_decode_tps']:.2f} (1.00×)",
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "Decode Speed\n(Same Cache MiB)",
+                "Median Decode Throughput",
+                "median tok/s ↑",
+                (
+                    f"{s_bal['median_decode_tps']:.2f} ({s_bal['median_decode_tps']/s_st['median_decode_tps']:.2f}×)",
+                    f"{s_fast['median_decode_tps']:.2f} ({s_fast['median_decode_tps']/s_st['median_decode_tps']:.2f}×)",
+                    f"{s_st['median_decode_tps']:.2f} (1.00×)",
+                    f"{sq_v13['median_decode_tps']:.2f} ({sq_v13['median_decode_tps']/sq_st['median_decode_tps']:.2f}×)",
+                    f"{sq_st['median_decode_tps']:.2f} (1.00×)",
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "End-to-End\nWall & VRAM",
+                "Total Wall Time (All Tasks)",
+                "seconds ↓",
+                (
+                    f"{s_bal['total_wall_s']:.1f}s ({s_st['total_wall_s']/s_bal['total_wall_s']:.2f}×)",
+                    f"{s_fast['total_wall_s']:.1f}s ({s_st['total_wall_s']/s_fast['total_wall_s']:.2f}×)",
+                    f"{s_st['total_wall_s']:.1f}s (ref)",
+                    f"{sq_v13['total_wall_s']:.1f}s ({sq_st['total_wall_s']/sq_v13['total_wall_s']:.2f}×)",
+                    f"{sq_st['total_wall_s']:.1f}s (ref)",
+                ),
+                "lower",
+            ),
+            ScorecardRow(
+                "End-to-End\nWall & VRAM",
+                "Peak GPU VRAM Used",
+                "MiB ↓",
+                (
+                    f"{_he_vram(he_bal)} MiB",
+                    f"{_he_vram(he_fast)} MiB",
+                    f"{_he_vram(he_st)} MiB",
+                    f"{_he_vram(q4_v13)} MiB",
+                    f"{_he_vram(q4_st)} MiB",
+                ),
+                "lower",
+            ),
+            ScorecardRow(
+                "Exact -b 1 KLD\n& Syntax Errors",
+                "Syntax Fails / Q4 Shadow KLD",
+                "syn ↓ / KLD ↓",
+                (
+                    f"syn={s_bal['error_breakdown']['syntax']} (Top1Miss≤2)",
+                    f"syn={s_fast['error_breakdown']['syntax']} (Fast)",
+                    f"syn={s_st['error_breakdown']['syntax']} (ref)",
+                    f"syn={sq_v13['error_breakdown']['syntax']} / KLD {k1['AutoQ2K_N3_VRAM1200']['mean_kld']:.4f}",
+                    f"syn={sq_st['error_breakdown']['syntax']} / P0 {k1['AutoQ2K_Exact_P0']['mean_kld']:.4f}",
+                ),
+                "none",
+            ),
+        )
+        p21_a_spec = ScorecardSpec(
+            title="ANM Phase 21A — ANM-v13.1 Official HumanEval-100 (94%) & 17.3 GB Q4_K_M (96%)",
+            subtitle="RTX 4060 8 GB · Strict Parity (Same Cache MiB, temp=0, seed=42) · Unified `ANM_PROFILE=balanced|fast` Presets",
+            footnote=(
+                "Sources: results/phase21/humaneval_100_anm_v13_1_top1miss2.json, humaneval_100_anm_v13_dual_surg.json, humaneval_25_q4km_{stock,anm_v13_1_top1miss2}.json · "
+                "N3 (ANM_SHADOW_PROMOTE_W=0.30) cuts raw AutoQ2K KLD 2.97× (0.1806 -> 0.0608, -35.7% better than imatrix IQ2_M 0.0945)."
+            ),
+            columns=(
+                "ANM-v13.1 Balanced\n(HE-100 · Top1≤2)",
+                "ANM-v13.0 Fast\n(HE-100 · Max TPS)",
+                "Stock Top-8\n(HE-100 · 4.4G)",
+                "ANM-v13.1 Q4_K_M\n(HE-25 · 17.3G)",
+                "Stock Q4_K_M\n(HE-25 · 17.3G)",
+            ),
+            rows=p21a_rows,
+            featured_col=0,
+        )
+
+        ma = e2["multi_arch"]
+        c24 = e2["ctx_24k"]
+        h4m = e3["models"]
+        q4_cold = spd1["V13_AutoQ2K_VRAM1600_4800_ColdSaveHS"]
+        q4_hs = spd1["V13_AutoQ2K_VRAM1600_4800_WarmHotSet_N1"]
+        q4_max = spd1["V13_AutoQ2K_VRAM2200_4800_WarmHotSet_N1"]
+
+        def _p0_str(cold_p0: float, hs_p0: float) -> str:
+            return f"{cold_p0:.2f} → {hs_p0:.2f} ({hs_p0/cold_p0:.2f}×)"
+
+        coder_c, coder_h = ma["Qwen3_Coder_30B_IQ2M"]["V13_Cold_SaveHS"], ma["Qwen3_Coder_30B_IQ2M"]["V13_Warm_HotSet_N1"]
+        q35_c, q35_h = ma["Qwen35_35B_IQ2M"]["V13_Cold_SaveHS"], ma["Qwen35_35B_IQ2M"]["V13_Warm_HotSet_N1"]
+        glm_c, glm_h = ma["GLM47_Flash_IQ2M"]["V13_Cold_SaveHS"], ma["GLM47_Flash_IQ2M"]["V13_Warm_HotSet_N1"]
+        st24 = c24["Qwen35_24K_Stock_ub256"]["per_prompt"][0]
+        v13_24 = c24["Qwen35_24K_V13_ub1024_NoEvict_HotSet"]["per_prompt"][0]
+        q4_h4_20 = h4m["Qwen3_30B_Q4KM"]["pairs"][1]["zero_param_lookahead"]
+        q4_h4_40 = h4m["Qwen3_30B_Q4KM"]["pairs"][2]["zero_param_lookahead"]
+        glm_h4_40 = h4m["GLM47_Flash_IQ2M"]["pairs"][1]["zero_param_lookahead"]
+
+        p21b_rows = (
+            ScorecardRow(
+                "N1 HotSet\nCold-Start Fix",
+                "Prompt-0 Decode (Cold → HotSet)",
+                "tok/s (gain ↑)",
+                (
+                    _p0_str(coder_c["p0_tps"], coder_h["p0_tps"]),
+                    _p0_str(q35_c["p0_tps"], q35_h["p0_tps"]),
+                    _p0_str(glm_c["p0_tps"], glm_h["p0_tps"]),
+                    _p0_str(q4_cold["p0_tps"], q4_hs["p0_tps"]),
+                ),
+                "none",
+            ),
+            ScorecardRow(
+                "Warm & Peak\nThroughput",
+                "Warm / Peak Decode (N1 HotSet)",
+                "warm / peak tok/s ↑",
+                (
+                    f"{coder_h['warm_tps']:.2f} / {coder_h['peak_tps']:.2f}",
+                    f"{q35_h['warm_tps']:.2f} / {q35_h['peak_tps']:.2f}",
+                    f"{glm_h['warm_tps']:.2f} / {glm_h['peak_tps']:.2f}",
+                    f"{q4_max['warm_tps']:.2f} / {q4_max['peak_tps']:.2f}",
+                ),
+                "higher",
+            ),
+            ScorecardRow(
+                "Engine Polish\n& MLA Fix",
+                "DualGraph Reuse / HotSet Boot",
+                "reuse % / boot s",
+                (
+                    f"{coder_h['telemetry']['dual_reuses']}/{coder_h['telemetry']['dual_total']} ({coder_h['boot_s']:.2f}s)",
+                    f"{q35_h['telemetry']['dual_reuses']}/{q35_h['telemetry']['dual_total']} ({q35_h['boot_s']:.2f}s)",
+                    f"{glm_h['telemetry']['dual_reuses']}/{glm_h['telemetry']['dual_total']} ({glm_h['boot_s']:.2f}s)",
+                    f"{q4_max['telemetry']['dual_reuses']}/{q4_max['telemetry']['dual_total']} ({q4_max['boot_s']:.1f}s)",
+                ),
+                "none",
+            ),
+            ScorecardRow(
+                "27K Filled\nNeedle Context",
+                "Prefill Time (26,957 tok, Needle)",
+                "ub256 → ub1024",
+                (
+                    "—",
+                    f"{st24['pms']/1000.0:.1f}s → {v13_24['pms']/1000.0:.1f}s ({st24['pms']/v13_24['pms']:.2f}× · True)",
+                    "—",
+                    "—",
+                ),
+                "none",
+            ),
+            ScorecardRow(
+                "H4 Lookahead\nL→L+1 Probe",
+                "Zero-Param Top-K / Top-16 Recall",
+                "% overlap ↑",
+                (
+                    "—",
+                    "—",
+                    f"{glm_h4_40['topk_overlap_pct']:.2f}% / {glm_h4_40['top16_recall_pct']:.1f}%",
+                    f"{q4_h4_20['topk_overlap_pct']:.2f}% / {q4_h4_20['top16_recall_pct']:.2f}%",
+                ),
+                "none",
+            ),
+            ScorecardRow(
+                "H4 Lookahead\nL→L+1 Probe",
+                "Router Mass Captured (L40→41)",
+                "% mass ↑",
+                (
+                    "—",
+                    "—",
+                    f"{glm_h4_40['mass_recall_pct']:.2f}% (cos 0.952)",
+                    f"{q4_h4_40['mass_recall_pct']:.2f}% (cos 0.924)",
+                ),
+                "none",
+            ),
+        )
+        p21_b_spec = ScorecardSpec(
+            title="ANM Phase 21B — N1 HotSet, MLA Graph-Reuse Fix, 27K Prefill & H4 Lookahead",
+            subtitle="4 MoE Architectures on RTX 4060 8 GB · Zero-Hardcoding C++ Engine (qwen3moe, qwen35moe, deepseek2/MLA, 17.3 GB Q4_K_M)",
+            footnote=(
+                "Sources: results/phase21/exp21_1, exp21_2, exp21_3 · "
+                "MLA reuse fix (llama-graph.cpp:798) raised GLM-4.7 DualGraph reuse from 0/600 -> 597/600 (+14.1% free speed, 2.09× Stock) · "
+                "Q4_K_M 1-file AutoQ2K+N3+VRAM2200 hits 23.51 warm (3.77×) / 29.87 peak (4.30× Stock)."
+            ),
+            columns=(
+                "Qwen3-Coder-30B\n(qwen3moe IQ2M)",
+                "Qwen3.5-35B\n(DeltaNet IQ2M)",
+                "GLM-4.7-Flash\n(MLA Reuse Fix)",
+                "Qwen3-30B Q4_K_M\n(17.3G AutoQ2K+N3)",
+            ),
+            rows=p21b_rows,
+            featured_col=0,
+        )
+
+        p21_a_tmp = out_dir / "_tmp_p21a.png"
+        p21_b_tmp = out_dir / "_tmp_p21b.png"
+        render_scorecard_png(p21_a_spec, p21_a_tmp, monochrome=True)
+        render_scorecard_png(p21_b_spec, p21_b_tmp, monochrome=True)
+        img_a = Image.open(p21_a_tmp)
+        img_b = Image.open(p21_b_tmp)
+        out_w = max(img_a.width, img_b.width)
+        divider_h = 24
+        combined = Image.new("RGB", (out_w, img_a.height + divider_h + img_b.height), "#FFFFFF")
+        combined.paste(img_a, ((out_w - img_a.width) // 2, 0))
+        cdraw = ImageDraw.Draw(combined)
+        cdraw.line([(112, img_a.height + divider_h // 2), (out_w - 112, img_a.height + divider_h // 2)], fill="#D4D4D4", width=2)
+        combined.paste(img_b, ((out_w - img_b.width) // 2, img_a.height + divider_h))
+        p21_out = out_dir / "anm_phase21_anm_v13_scorecard.png"
+        combined.save(p21_out, format="PNG", optimize=True)
+        img_a.close()
+        img_b.close()
+        p21_a_tmp.unlink(missing_ok=True)
+        p21_b_tmp.unlink(missing_ok=True)
+        written.append(p21_out)
+
     return written
 
 

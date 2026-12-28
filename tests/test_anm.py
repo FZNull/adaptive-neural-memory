@@ -853,6 +853,84 @@ class TestPhase2Helpers(unittest.TestCase):
         self.assertGreater(len(raw), 100000)
         self.assertFalse(raw.startswith(b"\xef\xbb\xbf"))
 
+    def test_phase21_anm_v13_env_and_registry(self) -> None:
+        import os
+        from anm.core.backend import UniversalEngine, resolve_llama_server_bin
+        from anm.core.registry import ModelProfile, discover_models
+
+        root = Path(__file__).resolve().parent.parent
+        before_env = dict(os.environ)
+        prof = ModelProfile(
+            model_id="t_v13",
+            display_name="Test v13",
+            family="qwen3_moe",
+            arch_kind="sparse_moe",
+            model_path=root / "README.md",
+            anm_profile="balanced",
+            anm_specgate_conf=0.80,
+            anm_specgate_min_avg_mass=0.85,
+            anm_specgate_min_layer_mass=0.35,
+            anm_specgate_max_top1_miss=2,
+            anm_specgate_max_streak=16,
+            anm_dual_graph=True,
+            anm_surgical_tau=0.75,
+            anm_surgical_top1=True,
+            anm_surgical_on_conf=True,
+            anm_surgical_bookend_boost=0.10,
+            anm_shadow_auto=True,
+            anm_shadow_vram_mib=1600,
+            anm_shadow_promote=6,
+            anm_shadow_promote_w=0.30,
+            anm_hotset=True,
+            anm_hotset_path="test.anm_hotset.bin",
+        )
+        eng = UniversalEngine(resolve_llama_server_bin(root), prof)
+        env = eng.build_subprocess_env(base_env={})
+        self.assertEqual(env["ANM_PROFILE"], "balanced")
+        self.assertEqual(env["ANM_SPECGATE_CONF"], "0.8000")
+        self.assertEqual(env["ANM_SPECGATE_MAX_TOP1_MISS"], "2")
+        self.assertEqual(env["ANM_DUAL_GRAPH"], "1")
+        self.assertEqual(env["ANM_SURGICAL_TAU"], "0.7500")
+        self.assertEqual(env["ANM_SURGICAL_BOOKEND_BOOST"], "0.1000")
+        self.assertEqual(env["ANM_SHADOW_AUTO"], "1")
+        self.assertEqual(env["ANM_SHADOW_VRAM_MIB"], "1600")
+        self.assertEqual(env["ANM_SHADOW_PROMOTE_W"], "0.3000")
+        self.assertEqual(env["ANM_HOTSET"], "1")
+        self.assertEqual(env["ANM_HOTSET_PATH"], "test.anm_hotset.bin")
+        # Explicit caller override wins
+        env_ov = eng.build_subprocess_env(base_env={"ANM_HOTSET": "0", "ANM_SHADOW_PROMOTE_W": "0.00", "ANM_PROFILE": "fast"})
+        self.assertEqual(env_ov["ANM_HOTSET"], "0")
+        self.assertEqual(env_ov["ANM_SHADOW_PROMOTE_W"], "0.00")
+        self.assertEqual(env_ov["ANM_PROFILE"], "fast")
+        self.assertEqual(dict(os.environ), before_env)
+
+        profs = discover_models(root)
+        has_patch = (root / "_llama_src" / "build" / "bin" / "llama-server.exe").exists()
+        if has_patch and "qwen3_30b_q4_nvme" in profs:
+            self.assertTrue(profs["qwen3_30b_q4_nvme"].anm_shadow_auto)
+            self.assertEqual(profs["qwen3_30b_q4_nvme"].anm_shadow_promote_w, 0.30)
+            self.assertEqual(profs["qwen3_30b_q4_nvme"].anm_specgate_max_top1_miss, 2)
+            self.assertTrue(profs["qwen3_30b_q4_nvme"].anm_hotset)
+        if has_patch and "glm47_flash" in profs:
+            self.assertTrue(profs["glm47_flash"].anm_dual_graph)
+            self.assertTrue(profs["glm47_flash"].anm_hotset)
+
+        # Exported v13.1 C++ patch + standalone upstream MLA PR patch must exist, UTF-8 without BOM
+        p13 = root / "patches" / "anm_v13_llama_cpp.patch"
+        self.assertTrue(p13.exists())
+        raw13 = p13.read_bytes()
+        self.assertFalse(raw13.startswith(b"\xef\xbb\xbf"))
+        txt13 = raw13.decode("utf-8")
+        for tok in ("ANM_PROFILE", "ANM_HOTSET", "ANM_SHADOW_PROMOTE_W", "ANM_SURGICAL_BOOKEND_BOOST", "anm_draft_synced_epoch", "can_reuse_kq_mask", "sh_stage_buf"):
+            self.assertIn(tok, txt13)
+
+        p_mla = root / "patches" / "upstream_pr_mla_graph_reuse_fix.patch"
+        self.assertTrue(p_mla.exists())
+        raw_mla = p_mla.read_bytes()
+        self.assertFalse(raw_mla.startswith(b"\xef\xbb\xbf"))
+        self.assertIn("can_reuse_kq_mask", raw_mla.decode("utf-8"))
+        self.assertNotIn("ANM_", raw_mla.decode("utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

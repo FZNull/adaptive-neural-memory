@@ -195,6 +195,43 @@ class UniversalEngine:
             env["ANM_CACHE_BOOKEND_PROTECT"] = str(p.anm_cache_bookend_protect)
         if p.anm_cache_no_evict_batch_gt is not None and "ANM_CACHE_NO_EVICT_BATCH_GT" not in env:
             env["ANM_CACHE_NO_EVICT_BATCH_GT"] = str(p.anm_cache_no_evict_batch_gt)
+        # ANM-v11..v13 SpecGate + DualGraph + SurgicalGate + ColdShadow + N1 HotSet + N3 + H6 + Unified Preset
+        if p.anm_profile is not None and "ANM_PROFILE" not in env:
+            env["ANM_PROFILE"] = str(p.anm_profile)
+        if p.anm_specgate_conf is not None and "ANM_SPECGATE_CONF" not in env:
+            env["ANM_SPECGATE_CONF"] = f"{p.anm_specgate_conf:.4f}"
+        if p.anm_specgate_min_margin is not None and "ANM_SPECGATE_MIN_MARGIN" not in env:
+            env["ANM_SPECGATE_MIN_MARGIN"] = f"{p.anm_specgate_min_margin:.4f}"
+        if p.anm_specgate_min_avg_mass is not None and "ANM_SPECGATE_MIN_AVG_MASS" not in env:
+            env["ANM_SPECGATE_MIN_AVG_MASS"] = f"{p.anm_specgate_min_avg_mass:.4f}"
+        if p.anm_specgate_min_layer_mass is not None and "ANM_SPECGATE_MIN_LAYER_MASS" not in env:
+            env["ANM_SPECGATE_MIN_LAYER_MASS"] = f"{p.anm_specgate_min_layer_mass:.4f}"
+        if p.anm_specgate_max_top1_miss is not None and "ANM_SPECGATE_MAX_TOP1_MISS" not in env:
+            env["ANM_SPECGATE_MAX_TOP1_MISS"] = str(p.anm_specgate_max_top1_miss)
+        if p.anm_specgate_max_streak is not None and "ANM_SPECGATE_MAX_STREAK" not in env:
+            env["ANM_SPECGATE_MAX_STREAK"] = str(p.anm_specgate_max_streak)
+        if p.anm_dual_graph is not None and "ANM_DUAL_GRAPH" not in env:
+            env["ANM_DUAL_GRAPH"] = "1" if p.anm_dual_graph else "0"
+        if p.anm_surgical_tau is not None and "ANM_SURGICAL_TAU" not in env:
+            env["ANM_SURGICAL_TAU"] = f"{p.anm_surgical_tau:.4f}"
+        if p.anm_surgical_top1 is not None and "ANM_SURGICAL_TOP1" not in env:
+            env["ANM_SURGICAL_TOP1"] = "1" if p.anm_surgical_top1 else "0"
+        if p.anm_surgical_on_conf is not None and "ANM_SURGICAL_ON_CONF" not in env:
+            env["ANM_SURGICAL_ON_CONF"] = "1" if p.anm_surgical_on_conf else "0"
+        if p.anm_surgical_bookend_boost is not None and "ANM_SURGICAL_BOOKEND_BOOST" not in env:
+            env["ANM_SURGICAL_BOOKEND_BOOST"] = f"{p.anm_surgical_bookend_boost:.4f}"
+        if p.anm_shadow_auto is not None and "ANM_SHADOW_AUTO" not in env:
+            env["ANM_SHADOW_AUTO"] = "1" if p.anm_shadow_auto else "0"
+        if p.anm_shadow_vram_mib is not None and "ANM_SHADOW_VRAM_MIB" not in env:
+            env["ANM_SHADOW_VRAM_MIB"] = str(p.anm_shadow_vram_mib)
+        if p.anm_shadow_promote is not None and "ANM_SHADOW_PROMOTE" not in env:
+            env["ANM_SHADOW_PROMOTE"] = str(p.anm_shadow_promote)
+        if p.anm_shadow_promote_w is not None and "ANM_SHADOW_PROMOTE_W" not in env:
+            env["ANM_SHADOW_PROMOTE_W"] = f"{p.anm_shadow_promote_w:.4f}"
+        if p.anm_hotset is not None and "ANM_HOTSET" not in env:
+            env["ANM_HOTSET"] = "1" if p.anm_hotset else "0"
+        if p.anm_hotset_path is not None and "ANM_HOTSET_PATH" not in env:
+            env["ANM_HOTSET_PATH"] = str(p.anm_hotset_path)
         return env
 
     def _compute_safe_moe_cache_mib(self) -> Optional[int]:

@@ -1,6 +1,6 @@
-# ANM — Adaptive Neural Memory (`ANM-v12` C++/CUDA Engine + Universal Rust Harness)
+# ANM — Adaptive Neural Memory (`ANM-v13` C++/CUDA Engine + Universal Rust Harness)
 
-Applied systems research and inference engineering for running **oversized Mixture-of-Experts (MoE) LLMs (`10–122B`, `10.1–76.5 GB`) on memory-constrained GPUs** (consumer `8 GB` RTX 4060 + `16 GB` RAM, and `40 GB` A100), combining a **model-agnostic C++/CUDA patch set on top of `llama.cpp`** ([`patches/anm_v12_theory1_theory2_llama_cpp.patch`](patches/anm_v12_theory1_theory2_llama_cpp.patch)) with a **native Rust desktop harness** ([`harness/`](harness/)).
+Applied systems research and inference engineering for running **oversized Mixture-of-Experts (MoE) LLMs (`10–122B`, `10.1–76.5 GB`) on memory-constrained GPUs** (consumer `8 GB` RTX 4060 + `16 GB` RAM, and `40 GB` A100), combining a **model-agnostic C++/CUDA patch set on top of `llama.cpp`** ([`patches/anm_v13_llama_cpp.patch`](patches/anm_v13_llama_cpp.patch)) with a **native Rust desktop harness** ([`harness/`](harness/)).
 
 Every claim below is backed by raw JSON benchmarks in [`results/`](results/) and reproducible scorecards generated directly from those JSONs via `python -m anm scorecard`.
 
@@ -13,7 +13,19 @@ Every claim below is backed by raw JSON benchmarks in [`results/`](results/) and
 
 ---
 
-## Key Breakthroughs (`ANM-v12`, Phases 15–20)
+## Key Breakthroughs (`ANM-v13`, Phases 15–21)
+
+0. **Phase 21 — `ANM-v13.1` (`N1 HotSet`, `N3` AutoQ2K Precision, Upstream MLA Reuse Fix, `ANM_PROFILE` & Official HumanEval Proof):**
+   - **Official `HumanEval/0..99` (`Qwen3-Coder-30B IQ2_M`, `4,400 MiB` parity, RTX 4060 8 GB):**
+     - **`ANM_PROFILE=balanced` (`Top1Miss≤2`):** **`94/100` (`94.0%`, within 1 task of Stock `95/100`, syntax errors halved `6 → 3`)** at **`45.60 avg / 45.37 median tok/s` (`3.34×` / `3.42×` Stock `13.66 tok/s`)**, wall time `26.6 min → 8.4 min` (`3.17×`), `-890 MiB` VRAM vs Stock.
+     - **`ANM_PROFILE=fast`:** **`91/100` (`91.0%`)** at **`53.11 avg / 52.30 median tok/s` (`3.89×` / `3.95×` Stock)**, wall time **`7.7 min`** (`3.48×`), `-895 MiB` VRAM vs Stock.
+   - **Official `HumanEval/0..24` on `17.3 GB Q4_K_M` (`Qwen3-30B Q4_K_M`, `4,600 MiB` parity):**
+     - **`ANM_PROFILE=balanced` (`AutoQ2K+N3 + Top1Miss≤2`):** **`24/25` (`96.0%`, `0` assertion/runtime errors)** at **`33.25 avg / 37.38 median tok/s` (`5.23×` / `5.83×` vs Stock `6.36 tok/s`)**, wall time `11.9 → 4.7 min`.
+     - **`ANM_PROFILE=fast`:** **`23/25` (`92.0%`, `0` assertion errors)** at **`36.59 avg / 40.50 median / 51.40 peak tok/s` (`5.75×` / `6.32×` Stock)**.
+   - **`N3` Router-Weighted Precision Promotion (`ANM_SHADOW_PROMOTE_W=0.30`):** closes the `AutoQ2K` quality gap with zero extra GPU syncs — exact `-b 1` KLD vs `Q4_K_M` drops **`2.97×`** (`0.1806 → 0.0608`, **`-35.7%` better than Unsloth imatrix `UD-IQ2_M` `0.0945`**), Top-1 **`88.63%`**; with `2,200 MiB` Shadow VRAM, `17.3 GB Q4_K_M` reaches **`23.51 warm (3.77×) / 29.87 peak tok/s (4.30× Stock)`**.
+   - **One-Variable Presets (`ANM_PROFILE=exact|balanced|fast`):** replaces 12+ env vars with a single model- and RAM-aware C++ preset (auto-downgrades fragile `<2.15 bpw` models to `exact`; auto-activates `AutoQ2K+N3` + pinned `CUDA_Host` staging on NVMe-overflow heavy quants).
+   - **Standalone Upstream MLA Graph-Reuse PR ([`patches/upstream_pr_mla_graph_reuse_fix.patch`](patches/upstream_pr_mla_graph_reuse_fix.patch)):** 5-line fix in `llama-graph.cpp` restores MLA graph reuse on **pure Stock `llama.cpp`** (`GLM-4.7-Flash`: `graphs reused: 0 → 317/320 (99.1%)`, warm decode `28.67 → 39.83 tok/s`, **`+38.9%`** free). See [`docs/UPSTREAM_PR_MLA_GRAPH_REUSE.md`](docs/UPSTREAM_PR_MLA_GRAPH_REUSE.md).
+   - **`N1 HotSet` (`~12 KB`), 27K Needle Prefill & `H4` Lookahead Probe:** Prompt-0 jumps `2.09×–2.74×` across 3 MoE families (`Qwen3-Coder` peak `59.68 tok/s`); `-ub 1024 + NoEvict>8 + HotSet` cuts 27K prefill `2.01×` (`116.3 s → 57.9 s`, `needle=True`); zero-param `Router_{L+1}(h_L)` predicts `88.4%–89.5%` Top-K (`99.6%–100%` Top-16).
 
 1. **Phase 20A — Theory 1: `ANM-DualGraph` + `ANM-SurgicalGate` (Universal across 4 MoE Families):**
    - **`ANM-DualGraph` (`ANM_DUAL_GRAPH=1`):** keeps a persistent 1-token draft scheduler (`sched_draft`, `+0–6 MiB` VRAM, **99.8% graph reuse**) alongside the full verification graph, eliminating graph rebuild overhead with **0.0000 quality loss** (`+15%–30%` free speedup over `SpecGate v2`).
@@ -42,6 +54,9 @@ Every claim below is backed by raw JSON benchmarks in [`results/`](results/) and
 ## Verified Quality & Performance Scorecards
 
 > Every PNG table below is auto-generated from raw JSON logs in `results/` via `python -m anm scorecard`.
+
+### Phase 21 — `ANM-v13` (`HumanEval/0..99`, `17.3 GB Q4_K_M AutoQ2K+N3`, `N1 HotSet`, MLA Fix & `H4` Probe)
+![ANM Phase 21 ANM-v13 Scorecard](results/scorecards/anm_phase21_anm_v13_scorecard.png)
 
 ### Phase 20 — Theory 1 (`ANM-DualGraph` + `SurgicalGate`) & Theory 2 (`ANM-v12 ColdShadow`)
 ![ANM Phase 20 Theory 1 & Theory 2 Scorecard](results/scorecards/anm_phase20_theory1_theory2_scorecard.png)
@@ -72,10 +87,10 @@ Every claim below is backed by raw JSON benchmarks in [`results/`](results/) and
 ---
 
 ## Honest Limitations & Open Validation Items
-- **Pending `ANM-v12` quality runs:** Exact `-b 1` KLD has been verified for Theory 1 (`T1A/T1B/T1C`) and Theory 2 (`ColdShadow IQ2_M P0/P6`), but exact KLD for `AutoQ2K` (1-file `Q2_K` shadow) and a fresh `HumanEval/0..99` sweep under `ANM-v12` are still pending.
-- **Long-context prefill:** `ANM-v12` strongly accelerates token **decode**, whereas 25K-token **prefill** on models larger than VRAM remains bounded by PCIe/NVMe bandwidth (mitigated partially by `-ub 2048`, `3.32×` faster prefill).
-- **One-time `AutoQ2K` shadow build:** First load of an NVMe-overflow heavy MoE quant builds and caches a `.anm_shadow_q2k.bin` file next to the GGUF (~`4 min` and ~`8.9 GB` for a 30B Q4 model; subsequent boots take `~12 s`).
-- **Documented negative results (preserved in reports):** Dense `>8 GB` offloading on single-channel DDR4 (`2–6 tok/s`), `iq4_nl` KV cache (`7.1×` slower FA path), WDDM `cudaLaunchHostFunc` overhead on RAM-resident tiers (`Phase 17`), weight centroids & whitened SVD surrogates under SwiGLU (`Phase 20`), and logit-only `SpecGate v1` syntax collapse (`Phase 19`).
+- **Cold-start vs warmed coding fidelity on `17.3 GB Q4_K_M`:** On `HumanEval/0..24`, `ANM-v13 AutoQ2K+N3` passed `23/25` (`92.0%`, `0` assertion errors, `20/20` post-warmup) at `5.75×` decode speed; pre-warming or expanding to full `HumanEval/0..99` on `Q4_K_M` remains future work.
+- **Long-context prefill ceiling on 8 GB VRAM:** `-ub 1024 + NoEvict>8 + HotSet` cuts 27K prefill `2.01×` (`116.3 s → 57.9 s`, `needle=True`) on `Qwen3.5-35B`, while `-ub 2048` exceeds 8 GB compute headroom at 28K context (`cache=3600 MiB`).
+- **One-time `AutoQ2K` shadow build:** First load of an NVMe-overflow heavy MoE quant builds and caches `.anm_shadow_q2k.bin` next to the GGUF (~`205 s` on 6C/12T Ryzen 5500, AVX2 compute-bound; cached boots take `~8–13 s`).
+- **Documented negative results (preserved in reports):** Raw un-promoted `AutoQ2K P0` KLD (`0.1806`, fixed `2.97×` by `N3`), dense `>8 GB` offloading on single-channel DDR4 (`2–6 tok/s`), `iq4_nl` KV cache (`7.1×` slower FA path), WDDM `cudaLaunchHostFunc` overhead on RAM-resident tiers (`Phase 17`), weight centroids & whitened SVD surrogates under SwiGLU (`Phase 20`), held-out Ridge lookahead overfitting (`Phase 21`), and logit-only `SpecGate v1` syntax collapse (`Phase 19`).
 
 ---
 
@@ -110,11 +125,14 @@ cargo test --manifest-path harness/Cargo.toml
 npm --prefix harness/ui test
 ```
 
-### 3. Rebuilding `llama.cpp` with the `ANM-v12` C++/CUDA Patch
+### 3. Rebuilding `llama.cpp` with the `ANM-v13` C++/CUDA Patch
 ```bash
 git clone https://github.com/ggml-org/llama.cpp _llama_src
 git -C _llama_src checkout 69018f9
-git -C _llama_src apply ../patches/anm_v12_theory1_theory2_llama_cpp.patch
+git -C _llama_src apply ../patches/anm_v13_llama_cpp.patch
+
+# Run any MoE model with a single preset variable (`exact` | `balanced` | `fast`):
+ANM_PROFILE=balanced ./llama-server -m model.gguf -ngl 99 --cpu-moe --moe-cache-mib 4600 -fa on -ctk q4_0 -ctv q4_0
 ```
 *(Model `.gguf` weights, auto-generated `.anm_shadow_*.bin` caches, and compiled `llama-server` binaries are excluded from git for size; place GGUFs in `models/` and `llama-server` in `bin/llama-cpp/` or `_llama_src/build/bin/`.)*
 
@@ -124,6 +142,7 @@ git -C _llama_src apply ../patches/anm_v12_theory1_theory2_llama_cpp.patch
 
 | Phase | Focus | Technical Report | Raw JSON Data |
 |---|---|---|---|
+| **Phase 21** | **`ANM-v13` Pure Engine:** `N1 HotSet`, `N3` AutoQ2K Precision (`-35.7%` KLD vs IQ2M), MLA Reuse Fix (`+14.1%`), `H4` Probe (`89.5%`), `HumanEval/0..99` (`91%` @ `3.89×`) & `Q4_K_M HE-25` (`92%` @ `5.75×`) | [PHASE21_ANM_V13_OPTIMIZATION_AND_N1_N3.md](docs/PHASE21_ANM_V13_OPTIMIZATION_AND_N1_N3.md) | [exp21_1](results/phase21/exp21_1_autoq2k_kld_and_v13_sweep.json) · [exp21_2](results/phase21/exp21_2_multiarch_hotset_and_24k.json) · [exp21_3](results/phase21/exp21_3_h4_lookahead_overlap.json) · [he100_v13](results/phase21/humaneval_100_anm_v13_dual_surg.json) · [he25_q4](results/phase21/humaneval_25_q4km_anm_v13.json) |
 | **Phase 20** | **`ANM-v12` Universal:** Theory 1 (`DualGraph` + `SurgicalGate`), Theory 2 (`ColdShadow` + `AutoQ2K` 1-File) & Rust Harness v0.3 | [PHASE20_THEORY1_THEORY2_UNIVERSAL.md](docs/PHASE20_THEORY1_THEORY2_UNIVERSAL.md) | [exp20_1](results/phase20/exp20_1_theory1_surgicalgate.json) · [exp20_2_qwen3](results/phase20/exp20_2_theory2_qwen3_lab.json) · [exp20_2_glm47](results/phase20/exp20_2_theory2_glm47_lab.json) · [exp20_3](results/phase20/exp20_3_theory2_coldshadow_bench.json) |
 | **Phase 19** | **`ANM-v11`:** `SpecCache`, `SpecGate v2` (Dual GPU Router-Mass + Logit Gate) & `HumanEval/0..99` (`91%` @ `1.78×`) | [PHASE19_ANM_SPECCACHE_SPECGATE.md](docs/PHASE19_ANM_SPECCACHE_SPECGATE.md) | [exp19_1](results/phase19/exp19_1_speccache_gate.json) · [exp19_2](results/phase19/exp19_2_specgate_bench.json) · [humaneval_v2](results/phase19/humaneval_100_anm_v11_specgate_v2_100.json) |
 | **Phase 18** | **`ANM-v10`:** Zero-WDDM Direct-Split, Mass-Adaptive ColdSkip, Bookend Protection & `HumanEval/0..99` | [PHASE18_ANM_V10_ARCHITECTURE.md](docs/PHASE18_ANM_V10_ARCHITECTURE.md) | [exp18_v10_ablation.json](results/phase18/exp18_v10_ablation.json) · [humaneval_stock](results/phase18/humaneval_100_stock_top8.json) · [humaneval_v9](results/phase18/humaneval_100_anm_v9_coldskip.json) · [humaneval_v10](results/phase18/humaneval_100_anm_v10_best.json) |
@@ -132,7 +151,7 @@ git -C _llama_src apply ../patches/anm_v12_theory1_theory2_llama_cpp.patch
 | **Phase 15** | `ANM-v9` Idea 2 C++ Cold-Miss Skip (`2.32×` NVMe) & Single-Copy Nested Bit-Planes (`Base+P1`) | [FASE15_ANM_V9_IDEA2_CPP_REAL.md](docs/FASE15_ANM_V9_IDEA2_CPP_REAL.md) | [exp15_2a](results/phase15/exp15_2a_cold_skip_and_minw_kld.json) · [exp15_2b](results/phase15/exp15_2b_nested_p1_and_3tier_coldskip.json) |
 | **Phase 14** | Hardened Core `ANM-v8.3`, Fair `--moe-cache-fit` @ 24K Filled, `-ub 2048` Prefill & Real KLD | [FASE14_HARDENING_BENCHMARKS_Y_ANM_V9.md](docs/FASE14_HARDENING_BENCHMARKS_Y_ANM_V9.md) | [exp1](results/phase14/exp1_ubatch_and_hybrid.json) · [exp2](results/phase14/exp2_kld_real.json) · [exp3](results/phase14/exp3_pase_c_and_anm_v9_gates.json) |
 | **Phases 1–13** | Roofline Calibration, QLoRA `masked-lm_head`, Multi-LoRA, `DFlash2`, `32K` Context & 3-Tier NVMe | [`docs/`](docs/) · [RFC-01](docs/RFC_LAYER_ADAPTIVE_TOPK_LLAMACPP.md) | [`results/`](results/) |
-| **C++ Patches** | Reproducible unified diffs on `llama.cpp 69018f9` | [v12 (Latest)](patches/anm_v12_theory1_theory2_llama_cpp.patch) · [v11](patches/anm_v11_speccache_specgate_llama_cpp.patch) · [v9/v10](patches/anm_v9_v10_llama_cpp.patch) · [v9 Idea 2](patches/anm_v9_idea2_llama_cpp.patch) | — |
+| **C++ Patches** | Reproducible unified diffs on `llama.cpp 69018f9` | [v13.1 (Latest)](patches/anm_v13_llama_cpp.patch) · [MLA PR (5 lines)](patches/upstream_pr_mla_graph_reuse_fix.patch) · [v12](patches/anm_v12_theory1_theory2_llama_cpp.patch) · [v11](patches/anm_v11_speccache_specgate_llama_cpp.patch) | — |
 
 ---
 

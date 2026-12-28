@@ -65,6 +65,19 @@ ALL_ANM_ENV_KEYS = (
     "ANM_SPECGATE_MIN_LAYER_MASS",
     "ANM_SPECGATE_MAX_TOP1_MISS",
     "ANM_SPECGATE_MAX_STREAK",
+    "ANM_DUAL_GRAPH",
+    "ANM_SURGICAL_TAU",
+    "ANM_SURGICAL_TOP1",
+    "ANM_SURGICAL_ON_CONF",
+    "ANM_SURGICAL_BOOKEND_BOOST",
+    "ANM_SHADOW_GGUF",
+    "ANM_SHADOW_AUTO",
+    "ANM_SHADOW_VRAM_MIB",
+    "ANM_SHADOW_PROMOTE",
+    "ANM_SHADOW_PROMOTE_W",
+    "ANM_HOTSET",
+    "ANM_HOTSET_FRAC",
+    "ANM_HOTSET_PATH",
     "LLAMA_MOE_CACHE_IN_GRAPH",
     "LLAMA_MOE_CACHE_WARMUP",
     "GGML_CUDA_DISABLE_FUSION",
@@ -708,6 +721,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--limit", type=int, default=100)
     ap.add_argument("--timeout", type=float, default=5.0, help="Strict per-problem unit test timeout in seconds.")
     ap.add_argument("--tag", type=str, default=None)
+    ap.add_argument("--out", type=str, default=None, help="Optional explicit output JSON path.")
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--env", action="append", default=[], metavar="KEY=VAL", help="Repeatable env override.")
     ap.add_argument("--no-think", action="store_true")
@@ -735,7 +749,7 @@ def main(argv: list[str] | None = None) -> int:
     eff_env_overrides.update(_parse_kv_overrides(args.env))
 
     tag = re.sub(r"[^A-Za-z0-9_.-]+", "_", (args.tag or args.config).strip())
-    out_json = OUT_DIR / f"{dataset_kind}_100_{tag}.json"
+    out_json = Path(args.out) if args.out else (OUT_DIR / f"{dataset_kind}_100_{tag}.json")
 
     fairness_params = {
         "temperature": 0.0,
