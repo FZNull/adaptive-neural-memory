@@ -13,6 +13,26 @@ Every claim below is backed by raw JSON benchmarks in [`results/`](results/) and
 
 ---
 
+## Measured & Estimated Speedups by GPU Tier (Models Exceeding VRAM)
+
+> Applies to **sparse MoE models (`>1.25×` GPU VRAM)** where Stock `llama.cpp` must stream cold experts over PCIe/RAM/NVMe. Dense models exceeding VRAM remain memory-bandwidth bound and are not accelerated by MoE expert caching. Rows marked **Measured** come directly from raw JSON runs in `results/`; rows marked **Projected** are roofline estimates anchored to our RTX 4060 (`8 GB`) and A100 (`40 GB`) measurements, scaled by PCIe bandwidth and VRAM hot-cache ratio.
+
+| GPU Tier (VRAM) | Example Cards & Bus | Oversized MoE Workload (`>VRAM`) | Stock `llama.cpp` (`--moe-cache`) | `ANM-v13.1` (`ANM_PROFILE=balanced` / `fast`) | Speedup | Status |
+|---|---|---|---:|---:|---:|---|
+| **6 GB** | RTX 3060 Laptop / RTX 4050 (PCIe 4.0 x8) | `16B–35B` MoE (`IQ2_M` / `Q4_K_M`, `10–18 GB`) | `~5–10 tok/s` | `~16–32 tok/s` (`AutoQ2K+N3` on Q4) | **`2.5×–4.5×`** | Projected |
+| **8 GB** | **RTX 4060** (PCIe 3.0 x8, 16 GB RAM) | `30B–35B` MoE `IQ2_M` (`10.1–10.6 GB`) | `13.7–30.3 tok/s` | **`45.6–58.5 tok/s`** (`94%` HE-100) | **`2.1×–3.9×`** | **Measured** |
+| **8 GB** | **RTX 4060** (PCIe 3.0 x8, 16 GB RAM) | `30B` MoE `Q4_K_M` (`17.3 GB` NVMe overflow) | `6.2–6.4 tok/s` | **`33.3–40.5 tok/s`** (`96%` HE-25, `51.4` peak) | **`5.2×–6.3×`** | **Measured** |
+| **12 GB** | RTX 3060 / 4070 / 4070 Super (PCIe 4.0 x16) | `30B–70B` MoE `Q4_K_M` (`17–40 GB`) | `~10–18 tok/s` | `~35–65 tok/s` | **`2.8×–4.5×`** | Projected |
+| **16 GB** | RTX 4060 Ti 16G / 4080 / 5070 Ti / 5080 | `35B–122B` MoE `Q4_K_M` (`20–76 GB`) | `~7–16 tok/s` | `~25–55 tok/s` | **`2.8×–5.0×`** | Projected |
+| **24 GB** | RTX 3090 / 4090 (PCIe 4.0 x16, 64 GB RAM) | `100B–235B` MoE (`IQ2_M` / `Q4_K_M`, `60–130 GB`) | `~6–12 tok/s` | `~20–42 tok/s` | **`2.8×–4.5×`** | Projected |
+| **32 GB** | RTX 5090 (PCIe 5.0 x16) | `122B–400B` MoE (`76–220 GB`) | `~9–16 tok/s` | `~30–60 tok/s` | **`2.6×–4.2×`** | Projected |
+| **40 GB** | **A100-SXM4-40GB** (Colab, Phase 16) | `Qwen3.5-122B-A10B Q4_K_M` (`76.54 GB`) | `8.61–9.87 tok/s` | **`25.9–28.0 tok/s`** (v9 measured; est. `35–48` v13.1) | **`2.6×–3.0×`** *(est. `3.6×–4.8×`)* | **Measured (v9)** / Projected (v13.1) |
+| **80 GB** | A100-80GB / H100 / H200 | `235B–671B` MoE (`DeepSeek-V3/R1 Q4_K_M`, `140–400 GB`) | `~6–12 tok/s` | `~20–45 tok/s` | **`2.5×–4.0×`** | Projected |
+
+*Notes: Speedup scales up when `Model / VRAM` is `1.5×–2.5×` (where Stock suffers heavy PCIe misses while `ANM-v13.1` retains the active working set in VRAM + compact `Q2_K` shadow) and peaks (`5×–6×`) when heavy `Q4_K_M` models spill past host RAM to NVMe (`AutoQ2K+N3`). Actual throughput varies with PCIe generation, host RAM channels, active experts per token (`A3B` vs `A10B+`), and context length.*
+
+---
+
 ## Key Breakthroughs (`ANM-v13`, Phases 15–21)
 
 0. **Phase 21 — `ANM-v13.1` (`N1 HotSet`, `N3` AutoQ2K Precision, Upstream MLA Reuse Fix, `ANM_PROFILE` & Official HumanEval Proof):**
