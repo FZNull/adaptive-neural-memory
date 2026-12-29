@@ -2,7 +2,7 @@
 name = "anm-harness"
 version = "0.3.0"
 edition = "2021"
-description = "ANM Universal Harness — Native Rust Desktop Agent Harness (Zero-Console GUI), Live SSE Streaming, Trajectory Engine, Plugin System, HF Hub & ANM-v11 Runtime"
+description = "ANM Universal Harness — Native Rust Desktop Agent Harness (Zero-Console GUI), Live SSE Streaming, Trajectory Engine, Plugin System, HF Hub & Universal ANM-v13.1 Runtime"
 
 [lib]
 name = "anm_harness"

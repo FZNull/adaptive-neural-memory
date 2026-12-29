@@ -8,12 +8,12 @@
 
 use crate::agent::{
     load_provider_config, run_agent_turn, run_agent_turn_stream, save_provider_config,
-    ProviderConfig,
+    AgentTurnOptions, ProviderConfig, ThinkingMode, ToolsMode,
 };
 use crate::gguf::{scan_models_dir, GgufModelInfo};
 use crate::hardware::{probe_hardware, HardwareProfile};
 use crate::hf::{DownloadJob, HfManager};
-use crate::planner::{build_execution_plan, ExecutionPlan, FidelityMode};
+use crate::planner::{build_execution_plan_with_models, ExecutionPlan, FidelityMode};
 use crate::plugins::{
     create_custom_plugin, delete_custom_plugin, execute_tool, list_plugins, set_plugin_enabled,
     CreatePluginRequest, PluginDescriptor, ToolExecutionResult,
@@ -172,6 +172,7 @@ pub fn build_router(state: AppState) -> Router {
         // Hugging Face Hub
         .route("/api/hf/search", get(api_hf_search))
         .route("/api/hf/files", get(api_hf_files))
+        .route("/api/hf/probe", get(api_hf_probe))
         .route("/api/hf/downloads", get(api_hf_downloads))
         .route("/api/hf/download", post(api_hf_start_download))
         .route("/api/hf/cancel", post(api_hf_cancel_download))
@@ -336,8 +337,9 @@ async fn api_model_plan(
 ) -> Result<Json<ExecutionPlan>, (StatusCode, Json<Value>)> {
     let models = scan_models_dir(&state.models_dir);
     let model = models
-        .into_iter()
+        .iter()
         .find(|m| m.id == req.model_id)
+        .cloned()
         .ok_or_else(|| {
             (
                 StatusCode::NOT_FOUND,
@@ -345,7 +347,14 @@ async fn api_model_plan(
             )
         })?;
     let hw = state.cached_hw.read().await.clone();
-    Ok(Json(build_execution_plan(&model, &hw, req.mode, req.ctx_size)))
+    Ok(Json(build_execution_plan_with_models(
+        &model,
+        &hw,
+        req.mode,
+        req.ctx_size,
+        &models,
+        None,
+    )))
 }
 
 async fn api_get_profiles(State(state): State<AppState>) -> Json<ProfileStore> {
@@ -462,13 +471,17 @@ struct RunAgentReq {
     temperature: f64,
     #[serde(default = "default_max_tok")]
     max_tokens: u32,
+    #[serde(default)]
+    thinking_mode: ThinkingMode,
+    #[serde(default)]
+    tools_mode: ToolsMode,
 }
 
 fn default_temp() -> f64 {
     0.2
 }
 fn default_max_tok() -> u32 {
-    1024
+    4096
 }
 
 async fn api_run_agent(
@@ -477,11 +490,16 @@ async fn api_run_agent(
     Json(req): Json<RunAgentReq>,
 ) -> Result<Json<SessionDetail>, (StatusCode, Json<Value>)> {
     let provider = state.provider.read().await.clone();
+    let opts = AgentTurnOptions {
+        thinking_mode: req.thinking_mode,
+        tools_mode: req.tools_mode,
+    };
     run_agent_turn(
         &id,
         &req.prompt,
         req.temperature,
         req.max_tokens,
+        opts,
         &provider,
         &state.runtime,
         &state.models_dir,
@@ -501,6 +519,10 @@ async fn api_stream_agent(
     let runtime = state.runtime.clone();
     let models_dir = state.models_dir.clone();
     let hf = state.hf.clone();
+    let opts = AgentTurnOptions {
+        thinking_mode: req.thinking_mode,
+        tools_mode: req.tools_mode,
+    };
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<String>();
 
     tokio::spawn(async move {
@@ -509,6 +531,7 @@ async fn api_stream_agent(
             req.prompt,
             req.temperature,
             req.max_tokens,
+            opts,
             provider,
             runtime,
             models_dir,
@@ -666,6 +689,27 @@ async fn api_hf_files(
     Ok(Json(json!({"files": files})))
 }
 
+#[derive(Deserialize)]
+struct HfProbeQuery {
+    repo: String,
+    file: String,
+    #[serde(default)]
+    size: u64,
+}
+
+async fn api_hf_probe(
+    State(state): State<AppState>,
+    Query(q): Query<HfProbeQuery>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let hw = state.cached_hw.read().await.clone();
+    let (probe, fit) = state
+        .hf
+        .probe_remote_gguf(&q.repo, &q.file, q.size, &hw)
+        .await
+        .map_err(|e| (StatusCode::BAD_GATEWAY, Json(json!({"error": e}))))?;
+    Ok(Json(json!({ "probe": probe, "fit": fit })))
+}
+
 async fn api_hf_downloads(State(state): State<AppState>) -> Json<Vec<DownloadJob>> {
     Json(state.hf.list_downloads().await)
 }
@@ -733,8 +777,9 @@ async fn api_runtime_load(
 ) -> Result<Json<RuntimeSnapshot>, (StatusCode, Json<Value>)> {
     let models = scan_models_dir(&state.models_dir);
     let model = models
-        .into_iter()
+        .iter()
         .find(|m| m.id == req.model_id)
+        .cloned()
         .ok_or_else(|| {
             (
                 StatusCode::NOT_FOUND,
@@ -743,7 +788,7 @@ async fn api_runtime_load(
         })?;
     let hw = probe_hardware(&state.models_dir);
     *state.cached_hw.write().await = hw.clone();
-    let plan = build_execution_plan(&model, &hw, req.mode, req.ctx_size);
+    let plan = build_execution_plan_with_models(&model, &hw, req.mode, req.ctx_size, &models, None);
 
     let snap = state
         .runtime

@@ -24,15 +24,18 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-HARNESS_RELEASE = ROOT / "harness" / "target" / "release" / "anm-harness.exe"
-HARNESS_DEBUG = ROOT / "harness" / "target" / "debug" / "anm-harness.exe"
+HARNESS_CANDIDATES = [
+    ROOT / "harness" / "target" / "release" / "anm-cli.exe",
+    ROOT / "harness" / "target" / "debug" / "anm-cli.exe",
+    ROOT / "harness" / "target" / "release" / "anm-harness.exe",
+    ROOT / "harness" / "target" / "debug" / "anm-harness.exe",
+]
 
 
 def _resolve_harness_bin() -> Path | None:
-    if HARNESS_RELEASE.exists():
-        return HARNESS_RELEASE
-    if HARNESS_DEBUG.exists():
-        return HARNESS_DEBUG
+    for p in HARNESS_CANDIDATES:
+        if p.exists():
+            return p
     return None
 
 
@@ -145,6 +148,28 @@ class TestAnmRustHarnessIntegration(unittest.TestCase):
                     forked = json.loads(r.read().decode("utf-8"))
                 self.assertEqual(len(forked["steps"]), 1)
 
+                # Verify SSE /stream endpoint parity (accepts full ThinkingMode: auto/off/low/medium/high/xhigh & tools_mode)
+                for tm in ("off", "medium", "xhigh"):
+                    sse_req = urllib.request.Request(
+                        f"http://127.0.0.1:{port}/api/sessions/{sid}/stream",
+                        data=json.dumps(
+                            {
+                                "prompt": "hola",
+                                "temperature": 0.2,
+                                "max_tokens": 128,
+                                "thinking_mode": tm,
+                                "tools_mode": "off",
+                            }
+                        ).encode(),
+                        headers={"X-ANM-Token": tok, "Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(sse_req, timeout=5) as r:
+                        self.assertIn("text/event-stream", r.headers.get("Content-Type", ""))
+                        sse_body = r.read().decode("utf-8")
+                    self.assertIn('"type":"user"', sse_body)
+                    self.assertIn('"type":"error"', sse_body)
+
                 # Clean up forked session
                 del_fk = urllib.request.Request(
                     f"http://127.0.0.1:{port}/api/sessions/{forked['meta']['id']}",
@@ -204,9 +229,28 @@ class TestAnmRustHarnessIntegration(unittest.TestCase):
                     f"http://127.0.0.1:{port}/api/hf/files?repo={repo_id}",
                     headers={"X-ANM-Token": tok},
                 )
-                with urllib.request.urlopen(req_f, timeout=15) as r:
+                with urllib.request.urlopen(req_f, timeout=25) as r:
                     hf_f = json.loads(r.read().decode("utf-8"))
                 self.assertIn("files", hf_f)
+                non_aux = [f for f in hf_f["files"] if not f.get("is_auxiliary")]
+                if non_aux:
+                    f0 = non_aux[0]
+                    self.assertIn("probe", f0)
+                    p = f0["probe"]
+                    self.assertTrue(p["supported_by_engine"])
+                    self.assertEqual(p["model_kind"], "moe")
+
+                    # Direct /api/hf/probe endpoint check (hits cache or HTTP Range)
+                    probe_url = (
+                        f"http://127.0.0.1:{port}/api/hf/probe"
+                        f"?repo={urllib.request.quote(repo_id, safe='')}"
+                        f"&file={urllib.request.quote(f0['path'], safe='')}"
+                        f"&size={f0['size_bytes']}"
+                    )
+                    req_p = urllib.request.Request(probe_url, headers={"X-ANM-Token": tok})
+                    with urllib.request.urlopen(req_p, timeout=15) as r:
+                        pr = json.loads(r.read().decode("utf-8"))
+                    self.assertEqual(pr["probe"]["architecture"], p["architecture"])
             except urllib.error.URLError:
                 pass
         finally:

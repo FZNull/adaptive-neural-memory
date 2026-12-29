@@ -1,5 +1,8 @@
 import type { FidelityMode } from './formatters';
 
+export type ThinkingMode = 'auto' | 'off' | 'low' | 'medium' | 'high' | 'xhigh';
+export type ToolsMode = 'auto' | 'off' | 'on';
+
 export interface GpuInfo {
   detected: boolean;
   name: string;
@@ -54,8 +57,29 @@ export interface GgufModelInfo {
   size_label: string | null;
   adapter_support: string;
   anm_capable: boolean;
+  supported_by_engine?: boolean;
   estimated_bpw: number;
   estimated_kv_mib_per_1k_q4: number;
+  tokenizer_fingerprint?: string | null;
+  vocab_size?: number | null;
+  tokenizer_model?: string | null;
+  tokenizer_pre?: string | null;
+  mtp_layers?: number | null;
+}
+
+export interface SpecPlan {
+  mode: 'mtp' | 'dflash2' | 'drafter' | 'ngram' | 'off';
+  family?: string | null;
+  cli_args: string[];
+  env_vars: Record<string, string>;
+  drafter_path?: string | null;
+  suggestion?: {
+    family: string;
+    hf_repo: string;
+    file: string;
+    approx_gb: number;
+  } | null;
+  rationale: string;
 }
 
 export interface ExecutionPlan {
@@ -83,11 +107,17 @@ export interface ExecutionPlan {
   est_kld_budget: string;
   rationale: string[];
   warnings: string[];
+  speculation?: SpecPlan | null;
 }
 
 export interface AnmTelemetry {
   specgate_line: string | null;
   coldskip_line: string | null;
+  hotset_line?: string | null;
+  shadow_line?: string | null;
+  pagekv_line?: string | null;
+  profile_line?: string | null;
+  progress_line?: string | null;
   last_decode_tps: number | null;
   last_prompt_tps: number | null;
 }
@@ -236,6 +266,21 @@ export interface HfRepoHit {
   gated: boolean;
 }
 
+export interface RemoteGgufProbe {
+  architecture: string;
+  supported_by_engine: boolean;
+  model_kind: 'moe' | 'dense' | 'draft' | 'lora_adapter' | 'unknown';
+  attention_kind: 'standard_gqa' | 'hybrid_linear' | 'mla_compressed' | 'unknown';
+  block_count: number | null;
+  context_length: number | null;
+  expert_count: number | null;
+  expert_used_count: number | null;
+  quant_label: string;
+  estimated_bpw: number;
+  is_auxiliary: boolean;
+  truncated: boolean;
+}
+
 export interface HfGgufFile {
   repo_id: string;
   path: string;
@@ -254,6 +299,7 @@ export interface HfGgufFile {
     notes: string;
   };
   already_local: boolean;
+  probe?: RemoteGgufProbe | null;
 }
 
 export interface DownloadJob {
@@ -337,16 +383,29 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ up_to_seq }),
     }),
-  runAgentTurn: (id: string, prompt: string, temperature = 0.2, max_tokens = 1024) =>
+  runAgentTurn: (
+    id: string,
+    prompt: string,
+    temperature = 0.2,
+    max_tokens = 4096,
+    thinking_mode: ThinkingMode = 'auto',
+    tools_mode: ToolsMode = 'auto',
+  ) =>
     apiFetch<SessionDetail>(`/api/sessions/${encodeURIComponent(id)}/run`, {
       method: 'POST',
-      body: JSON.stringify({ prompt, temperature, max_tokens }),
+      body: JSON.stringify({ prompt, temperature, max_tokens, thinking_mode, tools_mode }),
     }),
 
   async streamAgentTurn(
     id: string,
     prompt: string,
-    options: { temperature?: number; max_tokens?: number; signal: AbortSignal },
+    options: {
+      temperature?: number;
+      max_tokens?: number;
+      thinking_mode?: ThinkingMode;
+      tools_mode?: ToolsMode;
+      signal: AbortSignal;
+    },
     handlers: {
       onUser?: (step: TrajectoryStep) => void;
       onStatus?: (label: string) => void;
@@ -367,7 +426,9 @@ export const api = {
       body: JSON.stringify({
         prompt,
         temperature: options.temperature ?? 0.2,
-        max_tokens: options.max_tokens ?? 1024,
+        max_tokens: options.max_tokens ?? 4096,
+        thinking_mode: options.thinking_mode ?? 'auto',
+        tools_mode: options.tools_mode ?? 'auto',
       }),
       signal: options.signal,
     });
@@ -452,6 +513,10 @@ export const api = {
     apiFetch<{ repos: HfRepoHit[] }>(`/api/hf/search?q=${encodeURIComponent(q)}&limit=16`),
   hfFiles: (repo: string) =>
     apiFetch<{ files: HfGgufFile[] }>(`/api/hf/files?repo=${encodeURIComponent(repo)}`),
+  hfProbe: (repo: string, file: string, size = 0) =>
+    apiFetch<{ probe: RemoteGgufProbe; fit: HfGgufFile['fit'] }>(
+      `/api/hf/probe?repo=${encodeURIComponent(repo)}&file=${encodeURIComponent(file)}&size=${size}`,
+    ),
   hfDownloads: () => apiFetch<DownloadJob[]>('/api/hf/downloads'),
   hfStartDownload: (
     repo_id: string,

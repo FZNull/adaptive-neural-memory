@@ -4,10 +4,15 @@
 //! with combined hardware fit scoring BEFORE download, resumable sequential multi-shard
 //! HTTP Range downloads into `models/hf/`, live MB/s + ETA progress, cancellation, and cleanup.
 
-use crate::gguf::{infer_quant_from_filename, parse_gguf_shard_info, strip_gguf_shard_suffix};
+use crate::gguf::{
+    infer_quant_from_filename, inspect_gguf_bytes, is_auxiliary_filename, parse_gguf_shard_info,
+    strip_gguf_shard_suffix, RemoteGgufProbe,
+};
 use crate::hardware::HardwareProfile;
-use crate::planner::{estimate_remote_gguf_fit, MemoryTier, RemoteFitEstimate};
-use futures_util::StreamExt;
+use crate::planner::{
+    estimate_remote_fit_with_probe, estimate_remote_gguf_fit, MemoryTier, RemoteFitEstimate,
+};
+use futures_util::{stream, StreamExt};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -41,6 +46,8 @@ pub struct HfGgufFile {
     pub quant_label: String,
     pub fit: RemoteFitEstimate,
     pub already_local: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probe: Option<RemoteGgufProbe>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -82,6 +89,7 @@ pub struct HfManager {
     client: Client,
     models_root: PathBuf,
     jobs: Arc<RwLock<HashMap<String, ActiveJob>>>,
+    probe_cache: Arc<RwLock<HashMap<String, RemoteGgufProbe>>>,
 }
 
 #[derive(Deserialize)]
@@ -156,17 +164,7 @@ pub fn validate_gguf_subpath(file_path: &str) -> Result<String, String> {
 }
 
 pub fn is_auxiliary_gguf(file_name: &str) -> bool {
-    let lower = file_name.to_ascii_lowercase();
-    lower.contains("mmproj")
-        || lower.contains("imatrix")
-        || lower.contains("projector")
-        || lower.contains("-lora")
-        || lower.contains("_lora")
-        || lower.contains("/lora")
-        || lower.ends_with("lora.gguf")
-        || lower.starts_with("vocab")
-        || lower.contains("-vocab-")
-        || lower.contains("_vocab_")
+    is_auxiliary_filename(file_name)
 }
 
 /// Expands a single shard path like `Q4/Model-00001-of-00003.gguf` into all ordered sibling shard paths.
@@ -242,6 +240,7 @@ pub fn group_raw_gguf_entries(
             quant_label,
             fit,
             already_local,
+            probe: None,
         });
     }
 
@@ -269,14 +268,24 @@ pub fn group_raw_gguf_entries(
             quant_label,
             fit,
             already_local,
+            probe: None,
         });
     }
 
-    // Smart sort: non-auxiliary recommended/fits-PC tiers first, then NVMe overflow, then other/aux, ascending size.
+    sort_hf_files(&mut files);
+    files
+}
+
+fn sort_hf_files(files: &mut [HfGgufFile]) {
     files.sort_by(|a, b| {
         let tier_rank = |f: &HfGgufFile| -> u8 {
             if f.is_auxiliary {
-                return 4;
+                return 5;
+            }
+            if let Some(ref p) = f.probe {
+                if !p.supported_by_engine {
+                    return 4;
+                }
             }
             if !f.fit.fits_disk {
                 return 3;
@@ -293,8 +302,6 @@ pub fn group_raw_gguf_entries(
             .cmp(&tier_rank(b))
             .then_with(|| a.size_bytes.cmp(&b.size_bytes))
     });
-
-    files
 }
 
 fn resolve_quant_label(file_name: &str, is_auxiliary: bool) -> String {
@@ -313,6 +320,18 @@ fn resolve_quant_label(file_name: &str, is_auxiliary: bool) -> String {
         if lower.contains("lora") {
             return "LORA".to_string();
         }
+        if lower.contains("mtp") {
+            return "MTP".to_string();
+        }
+        if lower.contains("dspark") {
+            return "DSPARK".to_string();
+        }
+        if lower.contains("patch") {
+            return "PATCH".to_string();
+        }
+        if lower.contains("eagle") || lower.contains("dflash") || lower.contains("draft") {
+            return "DRAFT".to_string();
+        }
         return "AUX".to_string();
     }
     q
@@ -329,6 +348,7 @@ impl HfManager {
             client,
             models_root,
             jobs: Arc::new(RwLock::new(HashMap::new())),
+            probe_cache: Arc::new(RwLock::new(HashMap::new())),
         }
     }
 
@@ -424,7 +444,147 @@ impl HfManager {
             .collect();
 
         let target_dir = self.repo_local_dir(repo_id);
-        Ok(group_raw_gguf_entries(repo_id, raw_ggufs, &target_dir, hw))
+        let mut files = group_raw_gguf_entries(repo_id, raw_ggufs, &target_dir, hw);
+
+        // Pre-inspect top non-auxiliary candidate headers via HTTP Range (<= 256 KB each, 4x concurrent)
+        // so the UI shows verified MoE/Dense/Auxiliary/Unsupported badges BEFORE downloading.
+        let indices_to_probe: Vec<usize> = files
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| !f.is_auxiliary)
+            .take(6)
+            .map(|(i, _)| i)
+            .collect();
+
+        if !indices_to_probe.is_empty() {
+            let repo_owned = repo_id.to_string();
+            let hw_clone = hw.clone();
+            let probe_jobs: Vec<(usize, String, u64)> = indices_to_probe
+                .into_iter()
+                .map(|i| (i, files[i].path.clone(), files[i].size_bytes))
+                .collect();
+
+            let probed: Vec<(usize, Option<(RemoteGgufProbe, RemoteFitEstimate)>)> =
+                stream::iter(probe_jobs)
+                    .map(|(idx, fpath, sz)| {
+                        let mgr = self.clone();
+                        let repo = repo_owned.clone();
+                        let hwc = hw_clone.clone();
+                        async move {
+                            let res = mgr.probe_remote_gguf(&repo, &fpath, sz, &hwc).await.ok();
+                            (idx, res)
+                        }
+                    })
+                    .buffer_unordered(4)
+                    .collect()
+                    .await;
+
+            let mut first_verified_main: Option<RemoteGgufProbe> = None;
+            for (idx, res) in probed {
+                if let Some((probe, fit)) = res {
+                    if !probe.is_auxiliary && first_verified_main.is_none() {
+                        first_verified_main = Some(probe.clone());
+                    }
+                    if probe.is_auxiliary {
+                        files[idx].is_auxiliary = true;
+                    }
+                    if files[idx].quant_label == "UNKNOWN" && probe.quant_label != "UNKNOWN" {
+                        files[idx].quant_label = probe.quant_label.clone();
+                    }
+                    files[idx].fit = fit;
+                    files[idx].probe = Some(probe);
+                }
+            }
+
+            // Propagate verified repo architecture to remaining unprobed main quants in the same repo
+            if let Some(ref base_probe) = first_verified_main {
+                for f in &mut files {
+                    if !f.is_auxiliary && f.probe.is_none() {
+                        let mut inherited = base_probe.clone();
+                        inherited.quant_label = f.quant_label.clone();
+                        inherited.estimated_bpw = crate::gguf::estimated_bpw_for_quant(&f.quant_label);
+                        f.fit = estimate_remote_fit_with_probe(&inherited, f.size_bytes, hw);
+                        f.probe = Some(inherited);
+                    }
+                }
+            }
+            sort_hf_files(&mut files);
+        }
+
+        Ok(files)
+    }
+
+    /// Fetches the first 256 KB (or 1 MB fallback) of a remote GGUF via HTTP Range and parses its binary header.
+    pub async fn probe_remote_gguf(
+        &self,
+        repo_id: &str,
+        file_path: &str,
+        total_size_bytes: u64,
+        hw: &HardwareProfile,
+    ) -> Result<(RemoteGgufProbe, RemoteFitEstimate), String> {
+        validate_repo_id(repo_id)?;
+        let leaf = validate_gguf_subpath(file_path)?;
+        let cache_key = format!("{repo_id}::{file_path}");
+        if let Some(cached) = self.probe_cache.read().await.get(&cache_key).cloned() {
+            let fit = estimate_remote_fit_with_probe(&cached, total_size_bytes, hw);
+            return Ok((cached, fit));
+        }
+
+        let encoded_path = file_path
+            .split('/')
+            .map(|seg| urlencoding::encode(seg).into_owned())
+            .collect::<Vec<_>>()
+            .join("/");
+        let url = format!("https://huggingface.co/{repo_id}/resolve/main/{encoded_path}");
+
+        let fetch_prefix = |end_byte: u64| {
+            let mut req = self
+                .client
+                .get(&url)
+                .header("Range", format!("bytes=0-{end_byte}"))
+                .timeout(Duration::from_secs(6));
+            if let Some(auth) = self.auth_header() {
+                req = req.header("Authorization", auth);
+            }
+            async move {
+                let resp = req
+                    .send()
+                    .await
+                    .map_err(|e| format!("Error consultando cabecera remota: {e}"))?;
+                let status = resp.status();
+                if !status.is_success() {
+                    return Err(format!("Hugging Face devolvió HTTP {status} al leer cabecera."));
+                }
+                let partial = status.as_u16() == 206;
+                let bytes = resp
+                    .bytes()
+                    .await
+                    .map_err(|e| format!("Error leyendo bytes de cabecera GGUF: {e}"))?;
+                Ok::<(Vec<u8>, bool), String>((bytes.to_vec(), partial))
+            }
+        };
+
+        let (bytes, was_partial) = fetch_prefix(262_143).await?;
+        let mut probe = inspect_gguf_bytes(&bytes, &leaf, total_size_bytes)
+            .map_err(|e| format!("Cabecera GGUF remota inválida: {e}"))?;
+
+        if was_partial
+            && probe.truncated
+            && (probe.architecture == "unknown" || probe.block_count.is_none())
+        {
+            if let Ok((more_bytes, _)) = fetch_prefix(1_048_575).await {
+                if let Ok(better) = inspect_gguf_bytes(&more_bytes, &leaf, total_size_bytes) {
+                    probe = better;
+                }
+            }
+        }
+
+        let fit = estimate_remote_fit_with_probe(&probe, total_size_bytes, hw);
+        self.probe_cache
+            .write()
+            .await
+            .insert(cache_key, probe.clone());
+        Ok((probe, fit))
     }
 
     fn repo_local_dir(&self, repo_id: &str) -> PathBuf {
@@ -947,5 +1107,16 @@ mod tests {
             ]
         );
         assert_eq!(expand_shard_paths("Single.gguf"), vec!["Single.gguf"]);
+    }
+
+    #[test]
+    fn auxiliary_detector_catches_mtp_dspark_and_patch_traps() {
+        assert!(is_auxiliary_gguf("mtp-Qwen3.8-Flash-Next-Q8_0.gguf"));
+        assert!(is_auxiliary_gguf("DeepSeek-V4.1-Flash-1214-DSpark.gguf"));
+        assert!(is_auxiliary_gguf("DeepSeek-V4.1-Maya patch.gguf"));
+        assert!(is_auxiliary_gguf("patch-00001-of-00004.gguf"));
+        assert!(!is_auxiliary_gguf("gpt-oss-20b-MXFP4.gguf"));
+        assert_eq!(resolve_quant_label("mtp-Qwen3.8.gguf", true), "MTP");
+        assert_eq!(resolve_quant_label("DeepSeek-DSpark.gguf", true), "DSPARK");
     }
 }

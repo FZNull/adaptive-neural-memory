@@ -1,15 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { MotionConfig, motion } from 'motion/react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MotionConfig } from 'motion/react';
 import {
   BarChart3,
   ChevronDown,
-  Command,
-  FolderTree,
+  Download,
+  MessageSquare,
   Minus,
   Moon,
   PanelLeft,
   Plus,
   Power,
+  Puzzle,
+  Search,
+  Settings,
   Square,
   Sun,
   Trash2,
@@ -26,6 +29,7 @@ import {
   type RuntimeSnapshot,
   type SavedModelProfile,
   type SessionDetail,
+  type SessionMeta,
 } from './lib/api';
 import { FIDELITY_META, formatMibAsGib, type FidelityMode } from './lib/formatters';
 import { AgentWorkspace, type LoadingModelInfo } from './components/AgentWorkspace';
@@ -33,16 +37,17 @@ import { ModelSwitcherSheet } from './components/ModelSwitcherSheet';
 import { HfHubTab } from './components/HfHubTab';
 import { PluginsCreatorTab } from './components/PluginsCreatorTab';
 import { EvidenceTab } from './components/EvidenceTab';
-import { RightOpsDock } from './components/RightOpsDock';
+import { RightOpsDock, type OpsDockTab } from './components/RightOpsDock';
 import { CommandPalette } from './components/CommandPalette';
 import { WorkspaceFilesDrawer } from './components/WorkspaceFilesDrawer';
 
 type SurfaceId = 'agent' | 'hf' | 'plugins' | 'evidence';
 
-const TOP_PILLS: { id: Exclude<SurfaceId, 'evidence'>; label: string }[] = [
-  { id: 'agent', label: 'Agente' },
-  { id: 'hf', label: 'Descargar' },
-  { id: 'plugins', label: 'Plugins' },
+const SIDEBAR_MODES: { id: SurfaceId; label: string; icon: typeof MessageSquare }[] = [
+  { id: 'agent', label: 'Chat', icon: MessageSquare },
+  { id: 'hf', label: 'Hub', icon: Download },
+  { id: 'plugins', label: 'Plugins', icon: Puzzle },
+  { id: 'evidence', label: 'Bench', icon: BarChart3 },
 ];
 
 function isDesktopShell(): boolean {
@@ -53,6 +58,32 @@ function isDesktopShell(): boolean {
 function sendDesktopCmd(cmd: string) {
   const w = window as unknown as { ipc?: { postMessage: (msg: string) => void } };
   w.ipc?.postMessage(cmd);
+}
+
+function groupSessionsByDate(sessions: SessionMeta[]): { label: string; items: SessionMeta[] }[] {
+  const now = new Date();
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startYesterday = startToday - 86_400_000;
+  const startWeek = startToday - 7 * 86_400_000;
+
+  const buckets: Record<string, SessionMeta[]> = {
+    Hoy: [],
+    Ayer: [],
+    'Últimos 7 días': [],
+    Anteriores: [],
+  };
+
+  for (const s of sessions) {
+    const ts = s.updated_at_ms || s.created_at_ms || 0;
+    if (ts >= startToday) buckets.Hoy.push(s);
+    else if (ts >= startYesterday) buckets.Ayer.push(s);
+    else if (ts >= startWeek) buckets['Últimos 7 días'].push(s);
+    else buckets.Anteriores.push(s);
+  }
+
+  return (['Hoy', 'Ayer', 'Últimos 7 días', 'Anteriores'] as const)
+    .map((label) => ({ label, items: buckets[label] }))
+    .filter((g) => g.items.length > 0);
 }
 
 export default function App() {
@@ -66,10 +97,18 @@ export default function App() {
   const [activeSession, setActiveSession] = useState<SessionDetail | null>(null);
   const [workspaceDir, setWorkspaceDir] = useState('');
   const [selectedMode, setSelectedMode] = useState<FidelityMode>('balanced');
+  const [selectedCtxSize, setSelectedCtxSize] = useState<number>(16384);
   const [loadingModel, setLoadingModel] = useState<LoadingModelInfo | null>(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [downloads, setDownloads] = useState<DownloadJob[]>([]);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 860 : true,
+  );
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [sessionQuery, setSessionQuery] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [rightDockOpen, setRightDockOpen] = useState(false);
+  const [rightDockTab, setRightDockTab] = useState<OpsDockTab>('context');
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
   const [terminalExpanded, setTerminalExpanded] = useState(false);
@@ -83,12 +122,28 @@ export default function App() {
     localStorage.setItem('anm-theme-v3', theme);
   }, [theme]);
 
-  // Global Ctrl+K shortcut for instant Command Palette
+  useEffect(() => {
+    const onResize = () => {
+      if (window.innerWidth < 768) {
+        setSidebarOpen(false);
+      }
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // Global Ctrl+K (Command Palette), Ctrl+M (Model Studio), Ctrl+. (Right Operations Panel)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen((v) => !v);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'm') {
+        e.preventDefault();
+        setSwitcherOpen((v) => !v);
+      } else if ((e.ctrlKey || e.metaKey) && e.key === '.') {
+        e.preventDefault();
+        setRightDockOpen((v) => !v);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -132,8 +187,9 @@ export default function App() {
       setDownloads(dlList);
       prevCompletedCountRef.current = dlList.filter((j) => j.state === 'completed').length;
       setWorkspaceDir(payload.default_workspace);
-      if (payload.runtime.active_plan?.fidelity_mode) {
+      if (payload.runtime.active_plan) {
         setSelectedMode(payload.runtime.active_plan.fidelity_mode);
+        setSelectedCtxSize(payload.runtime.active_plan.ctx_size);
       }
       setLoadError(null);
       if (payload.sessions.length > 0) {
@@ -153,7 +209,6 @@ export default function App() {
     void loadBootstrap();
   }, [loadBootstrap]);
 
-  // Live 400ms polling of /api/runtime/status while model is starting or hot-swapping
   const isRuntimeStarting = loadingModel !== null || data?.runtime.phase === 'starting';
   useEffect(() => {
     if (!isRuntimeStarting) return;
@@ -163,8 +218,9 @@ export default function App() {
         const snap = await api.runtimeStatus();
         if (!alive) return;
         setData((prev) => (prev ? { ...prev, runtime: snap } : prev));
-        if (snap.active_plan?.fidelity_mode) {
+        if (snap.active_plan) {
           setSelectedMode(snap.active_plan.fidelity_mode);
+          setSelectedCtxSize(snap.active_plan.ctx_size);
         }
       } catch {
         // ignore transient poll error
@@ -178,7 +234,6 @@ export default function App() {
     };
   }, [isRuntimeStarting]);
 
-  // Live 700ms polling of HF downloads whenever any download is queued/active (global so top nav badge stays live!)
   const hasActiveDownloads = downloads.some(
     (d) => d.state === 'downloading' || d.state === 'queued',
   );
@@ -229,7 +284,6 @@ export default function App() {
       setActiveSession(created);
       setActiveSurface('agent');
       await refreshSessions();
-      toast.success('Nueva sesión iniciada.');
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'No se pudo crear sesión');
     }
@@ -237,6 +291,14 @@ export default function App() {
 
   const handleDeleteSession = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
+    if (confirmDeleteId !== id) {
+      setConfirmDeleteId(id);
+      window.setTimeout(() => {
+        setConfirmDeleteId((cur) => (cur === id ? null : cur));
+      }, 3000);
+      return;
+    }
+    setConfirmDeleteId(null);
     try {
       await api.deleteSession(id);
       const list = await api.listSessions();
@@ -284,8 +346,9 @@ export default function App() {
 
   const handleRuntimeChange = (runtime: RuntimeSnapshot) => {
     setData((prev) => (prev ? { ...prev, runtime } : prev));
-    if (runtime.active_plan?.fidelity_mode) {
+    if (runtime.active_plan) {
       setSelectedMode(runtime.active_plan.fidelity_mode);
+      setSelectedCtxSize(runtime.active_plan.ctx_size);
     }
   };
 
@@ -298,6 +361,7 @@ export default function App() {
     const effectiveMode: FidelityMode = model.anm_capable ? mode : 'precision';
     cancelRequestedRef.current = false;
     setSelectedMode(effectiveMode);
+    setSelectedCtxSize(ctxSize);
     setActiveSurface('agent');
     setLoadingModel({
       modelId: model.id,
@@ -313,7 +377,7 @@ export default function App() {
       handleRuntimeChange(snap);
       void refreshHardware();
       toast.success(
-        `${model.display_name} listo en ${((snap.boot_ms ?? 0) / 1000).toFixed(1)} s (${FIDELITY_META[effectiveMode].label}).`,
+        `${model.display_name} listo en ${((snap.boot_ms ?? 0) / 1000).toFixed(1)} s.`,
       );
     } catch (e) {
       if (!cancelRequestedRef.current) {
@@ -342,9 +406,7 @@ export default function App() {
       handleRuntimeChange(snap);
       void refreshHardware();
       toast.success(
-        wasStarting
-          ? 'Carga cancelada · GPU liberada (0 MiB).'
-          : 'GPU liberada (0 MiB VRAM).',
+        wasStarting ? 'Carga cancelada · GPU liberada (0 MiB).' : 'GPU liberada (0 MiB VRAM).',
       );
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Error liberando GPU');
@@ -369,8 +431,17 @@ export default function App() {
       await handleLoadModel(activeModel, nextMode, activePlan.ctx_size);
       return;
     }
-
     setSelectedMode(nextMode);
+  };
+
+  const handleSelectCtxSize = async (nextCtx: number) => {
+    if (loadingModel) return;
+    const activeModel = data?.runtime.phase === 'ready' ? data.runtime.active_model : null;
+    const activePlan = data?.runtime.phase === 'ready' ? data.runtime.active_plan : null;
+    setSelectedCtxSize(nextCtx);
+    if (activeModel && activePlan && activePlan.ctx_size !== nextCtx) {
+      await handleLoadModel(activeModel, activePlan.fidelity_mode, nextCtx);
+    }
   };
 
   const handleStartDownload = async (
@@ -424,7 +495,8 @@ export default function App() {
       return;
     }
     const mode: FidelityMode = match.anm_capable ? selectedMode : 'precision';
-    await handleLoadModel(match, mode, 16384);
+    const defaultCtx = (match.context_length ?? 0) >= 1_048_576 ? 1_048_576 : 16384;
+    await handleLoadModel(match, mode, defaultCtx);
   };
 
   const handleProfileSaved = (prof: SavedModelProfile) => {
@@ -447,9 +519,6 @@ export default function App() {
   };
 
   const moeCount = data?.models.filter((m) => m.model_kind === 'moe').length ?? 0;
-  const enabledToolCount =
-    data?.plugins.filter((p) => p.enabled).reduce((acc, p) => acc + p.tools.length, 0) ?? 0;
-  const workspaceSlug = workspaceDir.split(/[\\/]/).filter(Boolean).pop() || 'workspace';
   const isGpuReady = data?.runtime.phase === 'ready';
   const activeDownloads = downloads.filter(
     (d) => d.state === 'downloading' || d.state === 'queued',
@@ -461,18 +530,23 @@ export default function App() {
         ? `${activeDownloads.length}`
         : null;
 
-  const activeModelPillText = isRuntimeStarting
-    ? `Cargando ${loadingModel?.displayName ?? data?.runtime.active_model?.display_name ?? 'GGUF'}…`
+  const titlebarModelText = isRuntimeStarting
+    ? `Cargando ${loadingModel?.displayName ?? 'GGUF'}…`
     : data?.provider.kind === 'external_open_ai'
       ? `API · ${data.provider.model || 'Externa'}`
       : isGpuReady && data?.runtime.active_model
-        ? `${data.runtime.active_model.display_name} · ${data.runtime.active_model.quant_label}`
-        : 'Standby · 0 MiB';
+        ? `${data.runtime.active_model.display_name} (${data.runtime.active_model.quant_label}) cargado`
+        : 'Sin modelo cargado';
 
-  const activeVramSuffix =
-    isGpuReady && data?.hardware.gpu.detected
-      ? formatMibAsGib(data.hardware.gpu.vram_used_mib)
-      : null;
+  const filteredSessions = useMemo(() => {
+    const q = sessionQuery.trim().toLowerCase();
+    return (data?.sessions ?? []).filter((s) => !q || s.title.toLowerCase().includes(q));
+  }, [data?.sessions, sessionQuery]);
+
+  const groupedSessions = useMemo(
+    () => groupSessionsByDate(filteredSessions),
+    [filteredSessions],
+  );
 
   return (
     <MotionConfig reducedMotion="user">
@@ -490,8 +564,8 @@ export default function App() {
           }}
         />
 
-        {/* Single Unified Native Frameless Titlebar */}
-        <header className="flex h-10 shrink-0 select-none items-center justify-between pl-3.5 pr-1.5 text-[12.5px]">
+        {/* SINGLE UNIFIED 40px TITLEBAR (LocalMaxxer spatial hierarchy, pure ANM monochrome) */}
+        <header className="flex h-10 shrink-0 select-none items-center justify-between border-b border-[var(--line)] bg-[var(--sidebar)] pl-3.5 pr-1.5 text-[12.5px]">
           <div
             onMouseDown={(e) => {
               if (desktopMode && e.button === 0) sendDesktopCmd('drag');
@@ -499,65 +573,55 @@ export default function App() {
             onDoubleClick={() => {
               if (desktopMode) sendDesktopCmd('maximize');
             }}
-            className="flex min-w-0 flex-1 items-center gap-2.5 text-[var(--muted)] cursor-default"
+            className="flex min-w-0 flex-1 items-center gap-2.5 cursor-default"
           >
-            <svg
-              viewBox="0 0 20 20"
-              className="h-[18px] w-[18px] shrink-0 text-[var(--ink)]"
-              aria-hidden="true"
-            >
-              <rect
-                x="1.25"
-                y="1.25"
-                width="17.5"
-                height="17.5"
-                rx="4.5"
-                fill="none"
-                stroke="currentColor"
-                strokeOpacity="0.28"
-                strokeWidth="1.2"
-              />
-              <circle
-                cx="10"
-                cy="10"
-                r="5.2"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.35"
-              />
-              <circle cx="10" cy="10" r="2" fill="currentColor" />
-            </svg>
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] bg-[var(--cta-bg)] mono text-[9px] font-bold tracking-[-0.05em] text-[var(--cta-fg)]">
+              ANM
+            </span>
             <span className="font-semibold tracking-[-0.015em] text-[var(--ink)] whitespace-nowrap">
               ANM Harness
-            </span>
-            <span className="opacity-35">/</span>
-            <span className="truncate max-w-[240px]">
-              {activeSession?.meta.title ?? 'Operación local'}
             </span>
           </div>
 
           <div className="flex shrink-0 items-center gap-1 text-[var(--muted)]">
+            {/* Live Model Status Pill (right in titlebar!) */}
             <button
               type="button"
-              onClick={() => setFilesOpen(true)}
-              className="inline-flex h-7 items-center gap-1.5 rounded-md cursor-pointer border-0 bg-transparent px-2 text-[12px] text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] whitespace-nowrap"
+              onClick={() => setSwitcherOpen(true)}
+              title="Cambiar modelo local o API (Ctrl+M)"
+              className="inline-flex h-7 max-w-[300px] items-center gap-2 rounded-md border-0 bg-transparent px-2.5 text-[12px] text-[var(--ink-2)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer transition-colors"
             >
-              <FolderTree className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span className="hidden sm:inline">Archivos</span>
+              <span
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                  isRuntimeStarting
+                    ? 'bg-[var(--ink)] animate-pulse'
+                    : isGpuReady || data?.provider.kind === 'external_open_ai'
+                      ? 'bg-[var(--ink)]'
+                      : 'bg-[var(--subtle)]/50'
+                }`}
+              />
+              <span className="truncate">{titlebarModelText}</span>
+              <ChevronDown className="h-3 w-3 shrink-0 opacity-60" strokeWidth={1.75} />
             </button>
-            <button
-              type="button"
-              onClick={() => setPaletteOpen(true)}
-              className="inline-flex h-7 items-center gap-1.5 rounded-md cursor-pointer border-0 bg-transparent px-2 text-[12px] text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] whitespace-nowrap"
-            >
-              <Command className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span className="hidden sm:inline">Ctrl+K</span>
-            </button>
+
+            {isGpuReady && (
+              <button
+                type="button"
+                onClick={() => void handleUnloadModel()}
+                title="Liberar GPU (0 MiB VRAM)"
+                aria-label="Liberar GPU"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md border-0 bg-transparent text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
+              >
+                <Power className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
               aria-label={theme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md cursor-pointer border-0 bg-transparent text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
+              title="Cambiar tema claro / oscuro"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md border-0 bg-transparent text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
             >
               {theme === 'dark' ? (
                 <Sun className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -573,7 +637,7 @@ export default function App() {
                   type="button"
                   onClick={() => sendDesktopCmd('minimize')}
                   aria-label="Minimizar ventana"
-                  className="inline-flex h-7 w-8 items-center justify-center rounded-md cursor-pointer border-0 bg-transparent text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
+                  className="inline-flex h-7 w-8 items-center justify-center rounded-md border-0 bg-transparent text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
                 >
                   <Minus className="h-3.5 w-3.5" strokeWidth={1.75} />
                 </button>
@@ -581,7 +645,7 @@ export default function App() {
                   type="button"
                   onClick={() => sendDesktopCmd('maximize')}
                   aria-label="Maximizar o restaurar ventana"
-                  className="inline-flex h-7 w-8 items-center justify-center rounded-md cursor-pointer border-0 bg-transparent text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
+                  className="inline-flex h-7 w-8 items-center justify-center rounded-md border-0 bg-transparent text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
                 >
                   <Square className="h-3 w-3" strokeWidth={1.75} />
                 </button>
@@ -589,7 +653,7 @@ export default function App() {
                   type="button"
                   onClick={() => sendDesktopCmd('close')}
                   aria-label="Cerrar aplicación"
-                  className="inline-flex h-7 w-8 items-center justify-center rounded-md cursor-pointer border-0 bg-transparent text-[var(--muted)] hover:bg-zinc-200 hover:text-zinc-950 dark:hover:bg-white/20 dark:hover:text-white"
+                  className="inline-flex h-7 w-8 items-center justify-center rounded-md border-0 bg-transparent text-[var(--muted)] hover:bg-[var(--cta-bg)] hover:text-[var(--cta-fg)] cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" strokeWidth={1.75} />
                 </button>
@@ -598,7 +662,7 @@ export default function App() {
           </div>
         </header>
 
-        {/* Native borderless edge resize handles (desktop shell only) */}
+        {/* Native borderless edge resize handles */}
         {desktopMode && (
           <>
             <div onMouseDown={() => sendDesktopCmd('resize:n')} className="fixed top-0 left-2 right-2 z-50 h-1 cursor-n-resize" />
@@ -612,268 +676,244 @@ export default function App() {
           </>
         )}
 
-        {/* Main Shell: Quiet Left Sidebar + Floating Obsidian Workspace */}
-        <div className="flex min-h-0 flex-1 overflow-hidden pl-2.5 gap-2">
-          <aside
-            className={`flex shrink-0 flex-col justify-between py-1 transition-[width] duration-200 ${
-              sidebarOpen ? 'w-[216px] px-1.5' : 'w-[44px] items-center'
-            }`}
-          >
-            <div className="flex min-h-0 flex-1 flex-col">
-              <div className={`flex items-center ${sidebarOpen ? 'justify-between px-2' : 'justify-center'} pb-3`}>
-                {sidebarOpen && (
-                  <button
-                    type="button"
-                    onClick={() => void handleNewSession()}
-                    className="inline-flex items-center gap-1.5 cursor-pointer border-0 bg-transparent p-0 text-[12.5px] font-medium text-[var(--ink)] hover:opacity-80"
-                  >
-                    <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    <span>Nueva sesión</span>
-                  </button>
-                )}
+        {/* MAIN SPLIT LAYOUT: Dedicated 264px Sidebar + Full-Bleed Workspace + Optional Right Dock */}
+        <div className="relative flex min-h-0 flex-1 overflow-hidden">
+          {sidebarOpen && (
+            <div
+              onClick={() => setSidebarOpen(false)}
+              className="fixed inset-0 z-30 bg-black/55 md:hidden"
+              aria-hidden="true"
+            />
+          )}
+
+          {sidebarOpen && (
+            <aside className="fixed inset-y-0 left-0 z-40 flex w-[272px] shrink-0 flex-col border-r border-[var(--line)] bg-[var(--sidebar)] p-3 md:static md:z-auto">
+              {/* Top Actions: + Nueva sesión · Buscar · Contraer */}
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setSidebarOpen((v) => !v)}
-                  aria-label="Contraer barra lateral"
-                  className="flex h-7 w-7 items-center justify-center rounded-lg border-0 bg-transparent text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
+                  onClick={() => void handleNewSession()}
+                  className="anm-btn flex-1 justify-center !min-h-[34px] text-[13px]"
+                >
+                  <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                  <span>Nueva sesión</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchOpen((v) => !v);
+                    if (searchOpen) setSessionQuery('');
+                  }}
+                  aria-label="Buscar sesiones"
+                  title="Buscar sesiones"
+                  className={`flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg border-0 cursor-pointer transition-colors ${
+                    searchOpen
+                      ? 'bg-[var(--surface-2)] text-[var(--ink)]'
+                      : 'bg-transparent text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  <Search className="h-4 w-4" strokeWidth={1.75} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSidebarOpen(false)}
+                  aria-label="Ocultar barra lateral"
+                  title="Ocultar barra lateral"
+                  className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg border-0 bg-transparent text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
                 >
                   <PanelLeft className="h-4 w-4" strokeWidth={1.75} />
                 </button>
               </div>
 
-              {sidebarOpen && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSurface('evidence')}
-                    className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-[13px] border-0 cursor-pointer transition-colors duration-150 ${
-                      activeSurface === 'evidence'
-                        ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]'
-                        : 'bg-transparent text-[var(--muted)] hover:bg-[var(--surface-2)]/60 hover:text-[var(--ink)]'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <BarChart3 className="h-3.5 w-3.5 opacity-80" strokeWidth={1.75} />
-                      <span>Benchmarks</span>
-                    </span>
-                    <span className="rounded-full bg-[var(--pill-bg)] px-2 py-0.5 mono text-[12px] text-[var(--muted)] tabular">
-                      100
-                    </span>
-                  </button>
+              {searchOpen && (
+                <div className="mt-2 relative">
+                  <Search
+                    className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--subtle)]"
+                    strokeWidth={1.75}
+                  />
+                  <input
+                    autoFocus
+                    type="text"
+                    value={sessionQuery}
+                    onChange={(e) => setSessionQuery(e.target.value)}
+                    placeholder="Filtrar sesiones…"
+                    className="anm-input w-full !min-h-[32px] !pl-8 !text-[12.5px]"
+                  />
+                </div>
+              )}
 
-                  <div className="my-3 border-t border-[var(--line)]" />
+              {/* 4-Mode Switcher directly in Sidebar (Chat · Hub · Plugins · Bench) */}
+              <div
+                role="tablist"
+                aria-label="Modos de ANM Harness"
+                className="mt-2.5 flex items-center justify-between gap-0.5 rounded-[9px] border border-[var(--line)] bg-[var(--canvas)] p-0.5"
+              >
+                {SIDEBAR_MODES.map((m) => {
+                  const Icon = m.icon;
+                  const active = activeSurface === m.id;
+                  const dlBadge = m.id === 'hf' ? topDownloadBadge : null;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setActiveSurface(m.id)}
+                      className={`relative flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-[7px] border-0 py-1.5 px-1.5 text-[11.5px] font-medium cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-[var(--surface-2)] text-[var(--ink)]'
+                          : 'bg-transparent text-[var(--muted)] hover:text-[var(--ink)]'
+                      }`}
+                    >
+                      <Icon className="h-3 w-3 shrink-0" strokeWidth={1.75} />
+                      <span>{dlBadge ?? m.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
 
-                  <div className="px-2.5 pb-1.5 mono text-[12px] font-medium tracking-[0.08em] uppercase text-[var(--subtle)]">
-                    SESIONES
-                  </div>
-
-                  <div className="flex-1 space-y-0.5 overflow-y-auto">
-                    {(data?.sessions ?? []).map((s) => {
-                      const current = activeSession?.meta.id === s.id && activeSurface === 'agent';
-                      return (
-                        <div
-                          key={s.id}
-                          role="button"
-                          tabIndex={0}
-                          onClick={() => {
-                            void selectSession(s.id);
-                            setActiveSurface('agent');
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
+              {/* Date-Grouped Session List (Hoy / Ayer / Últimos 7 días / Anteriores) */}
+              <div className="mt-3 flex-1 overflow-y-auto -mx-1 px-1 space-y-3">
+                {groupedSessions.map((grp) => (
+                  <div key={grp.label}>
+                    <div className="px-2.5 pb-1 text-[11px] font-medium text-[var(--subtle)]">
+                      {grp.label}
+                    </div>
+                    <div className="space-y-0.5">
+                      {grp.items.map((s) => {
+                        const current =
+                          activeSession?.meta.id === s.id && activeSurface === 'agent';
+                        const confirming = confirmDeleteId === s.id;
+                        return (
+                          <div
+                            key={s.id}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => {
                               void selectSession(s.id);
                               setActiveSurface('agent');
-                            }
-                          }}
-                          className={`group flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-[13px] cursor-pointer transition-colors duration-150 ${
-                            current
-                              ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]'
-                              : 'text-[var(--muted)] hover:bg-[var(--surface-2)]/50 hover:text-[var(--ink)]'
-                          }`}
-                        >
-                          <span className="flex min-w-0 items-center gap-2">
-                            <span
-                              className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                                current ? 'bg-[var(--ink)]' : 'bg-[var(--subtle)]/50'
-                              }`}
-                            />
-                            <span className="truncate">{s.title}</span>
-                          </span>
-                          <button
-                            type="button"
-                            onClick={(e) => void handleDeleteSession(s.id, e)}
-                            aria-label={`Eliminar ${s.title}`}
-                            className="opacity-0 group-hover:opacity-100 focus:opacity-100 shrink-0 cursor-pointer border-0 bg-transparent p-0.5 text-[var(--subtle)] hover:text-[var(--ink)]"
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                void selectSession(s.id);
+                                setActiveSurface('agent');
+                              }
+                            }}
+                            className={`group flex items-center justify-between gap-1 rounded-lg px-2.5 py-1.5 text-[13px] cursor-pointer transition-colors ${
+                              current
+                                ? 'bg-[var(--surface-2)] font-medium text-[var(--ink)]'
+                                : 'text-[var(--ink-2)] hover:bg-[var(--surface)] hover:text-[var(--ink)]'
+                            }`}
                           >
-                            <Trash2 className="h-3 w-3" strokeWidth={1.75} />
-                          </button>
-                        </div>
-                      );
-                    })}
+                            <span className="truncate">{s.title}</span>
+                            <button
+                              type="button"
+                              onClick={(e) => void handleDeleteSession(s.id, e)}
+                              aria-label={`Eliminar ${s.title}`}
+                              className={`shrink-0 items-center justify-center rounded border-0 px-1.5 py-0.5 text-[11px] cursor-pointer ${
+                                confirming
+                                  ? 'inline-flex bg-[var(--bad)] text-white font-semibold'
+                                  : 'hidden group-hover:inline-flex focus:inline-flex bg-transparent text-[var(--subtle)] hover:bg-[var(--surface-3)] hover:text-[var(--ink)]'
+                              }`}
+                            >
+                              {confirming ? (
+                                'Borrar'
+                              ) : (
+                                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                              )}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
-                </>
-              )}
-            </div>
+                ))}
+              </div>
 
-            {sidebarOpen && (
-              <div className="space-y-1.5 border-t border-[var(--line)] pt-3 pb-2 px-3 text-[12px] text-[var(--subtle)]">
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      isRuntimeStarting
-                        ? 'bg-[var(--ink)] animate-pulse'
-                        : isGpuReady
-                          ? 'bg-[var(--ink)]'
-                          : 'border border-[var(--muted)] bg-transparent'
-                    }`}
-                  />
-                  <span className="mono text-[12px] truncate">
-                    {isRuntimeStarting
-                      ? 'Cargando en GPU…'
-                      : isGpuReady && data?.runtime.active_model
-                        ? `${data.runtime.active_model.quant_label} · Activo`
-                        : 'Standby · 0 MiB'}
+              {/* Sidebar Footer: Models & Hardware Studio Button */}
+              <div className="mt-2 border-t border-[var(--line)] pt-2.5">
+                <button
+                  type="button"
+                  onClick={() => setSwitcherOpen(true)}
+                  className="anm-btn w-full justify-between !min-h-[36px] text-[12.5px]"
+                >
+                  <span className="flex items-center gap-2">
+                    <Settings className="h-3.5 w-3.5 text-[var(--muted)]" strokeWidth={1.75} />
+                    <span>Modelos y Motor</span>
                   </span>
-                </div>
-                <div className="mono text-[12px] text-[var(--subtle)]">Rust local · 127.0.0.1</div>
+                  <span className="mono text-[11px] text-[var(--subtle)] tabular">
+                    {isGpuReady && data?.hardware.gpu.detected
+                      ? formatMibAsGib(data.hardware.gpu.vram_used_mib)
+                      : '0 MiB'}
+                  </span>
+                </button>
+              </div>
+            </aside>
+          )}
+
+          {/* MAIN WORKSPACE CONTENT */}
+          <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--canvas)]">
+            {loadError && (
+              <div className="border-b border-[var(--line)] bg-[var(--surface)] px-5 py-2 text-[12.5px] text-[var(--ink-2)]">
+                <strong>Conexión local:</strong> {loadError}
               </div>
             )}
-          </aside>
 
-          {/* FLOATING OBSIDIAN WORKSPACE */}
-          <div className="anm-stage-canvas flex min-w-0 flex-1 overflow-hidden">
-            <div className="flex min-w-0 flex-1 flex-col">
-              {/* Calm Workspace Top Bar: Context Left · 3-Pill Spring Nav Center · Hot-Swap Model Pill Right */}
-              <div className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-5 py-2.5">
-                <div className="flex min-w-0 flex-1 items-center gap-2 text-[13px]">
-                  <span className="font-medium text-[var(--ink)] truncate">
-                    {activeSurface === 'agent'
-                      ? activeSession?.meta.title ?? 'Sesión'
-                      : activeSurface === 'hf'
-                        ? 'Descargar'
-                        : activeSurface === 'plugins'
-                          ? 'Plugins'
-                          : 'Evidencia'}
-                  </span>
-                  <span className="text-[var(--subtle)] hidden sm:inline">|</span>
-                  <span className="mono text-[12px] text-[var(--muted)] truncate hidden sm:inline">
-                    {workspaceSlug}
-                  </span>
-                </div>
-
-                {/* Centered 3-pill segmented nav with motion/react layoutId spring */}
-                <div className="flex shrink-0 justify-center">
-                  <div
-                    role="tablist"
-                    aria-label="Vistas del harness"
-                    className="inline-flex flex-nowrap items-center gap-0.5 rounded-full border border-[var(--line)] bg-[var(--pill-bg)] p-1"
-                  >
-                    {TOP_PILLS.map((p) => {
-                      const active = activeSurface === p.id;
-                      const showDlBadge = p.id === 'hf' && topDownloadBadge !== null;
-                      return (
+            <main className="min-h-0 flex-1 overflow-hidden">
+              {activeSurface === 'agent' ? (
+                <AgentWorkspace
+                  session={activeSession}
+                  workspaceDir={workspaceDir}
+                  runtime={data?.runtime ?? null}
+                  provider={data?.provider ?? null}
+                  plugins={data?.plugins ?? []}
+                  theme={theme}
+                  selectedMode={selectedMode}
+                  selectedCtxSize={selectedCtxSize}
+                  loadingModel={loadingModel}
+                  modelCount={data?.models.length ?? 0}
+                  moeCount={moeCount}
+                  sidebarCollapsed={!sidebarOpen}
+                  rightDockOpen={rightDockOpen}
+                  onToggleSidebar={() => setSidebarOpen((v) => !v)}
+                  onToggleRightDock={() => setRightDockOpen((v) => !v)}
+                  onOpenContextInspector={() => {
+                    setRightDockTab('context');
+                    setRightDockOpen(true);
+                  }}
+                  onTogglePlugin={handleTogglePlugin}
+                  onSelectMode={(m) => void handleSelectMode(m)}
+                  onSelectCtxSize={(c) => void handleSelectCtxSize(c)}
+                  onSessionUpdated={handleSessionUpdated}
+                  onForkAt={handleForkAt}
+                  onOpenModelSwitcher={() => setSwitcherOpen(true)}
+                  onCancelLoad={handleUnloadModel}
+                  onOpenFiles={() => setFilesOpen(true)}
+                />
+              ) : (
+                <div className="flex h-full flex-col">
+                  <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--line)] px-5">
+                    <div className="flex items-center gap-2.5">
+                      {!sidebarOpen && (
                         <button
-                          key={p.id}
                           type="button"
-                          role="tab"
-                          aria-selected={active}
-                          onClick={() => setActiveSurface(p.id)}
-                          className={`relative inline-flex min-h-[28px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[12.5px] font-medium border-0 cursor-pointer transition-colors duration-150 ${
-                            active
-                              ? 'text-[var(--pill-active-ink)]'
-                              : 'bg-transparent text-[var(--muted)] hover:text-[var(--ink)]'
-                          }`}
+                          onClick={() => setSidebarOpen(true)}
+                          aria-label="Mostrar barra lateral"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg border-0 bg-transparent text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
                         >
-                          {active && (
-                            <motion.span
-                              layoutId="anm-top-nav-pill"
-                              transition={{ type: 'spring', stiffness: 520, damping: 38 }}
-                              className="absolute inset-0 rounded-full bg-[var(--pill-active-bg)]"
-                            />
-                          )}
-                          <span className="relative z-10">{p.label}</span>
-                          {showDlBadge && (
-                            <span className="relative z-10 inline-flex items-center gap-1 rounded-full bg-[var(--cta-bg)] px-1.5 py-0.5 mono text-[10.5px] font-semibold leading-none text-[var(--cta-fg)] tabular">
-                              <span className="h-1.5 w-1.5 rounded-full bg-[var(--cta-fg)] animate-pulse" />
-                              {topDownloadBadge}
-                            </span>
-                          )}
+                          <PanelLeft className="h-4 w-4" strokeWidth={1.75} />
                         </button>
-                      );
-                    })}
+                      )}
+                      <h2 className="m-0 text-[14.5px] font-semibold text-[var(--ink)]">
+                        {activeSurface === 'hf'
+                          ? 'Hugging Face Hub'
+                          : activeSurface === 'plugins'
+                            ? 'Plugins y Creator Mode'
+                            : 'Benchmarks y Evidencia Real'}
+                      </h2>
+                    </div>
                   </div>
-                </div>
-
-                {/* Interactive Hot-Swap Model Pill + Quick GPU Release */}
-                <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setSwitcherOpen(true)}
-                    aria-label="Abrir selector de modelos"
-                    className="inline-flex max-w-[260px] min-h-[30px] items-center gap-2 rounded-full border border-[var(--line-strong)] bg-[var(--surface)]/90 px-3 text-[12px] font-medium text-[var(--ink)] cursor-pointer transition-[border-color,background-color,transform] duration-150 hover:border-[var(--ink)] active:scale-[0.97]"
-                  >
-                    <span
-                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                        isRuntimeStarting
-                          ? 'bg-[var(--ink)] animate-pulse'
-                          : isGpuReady || data?.provider.kind === 'external_open_ai'
-                            ? 'bg-[var(--ink)]'
-                            : 'border border-[var(--muted)] bg-transparent'
-                      }`}
-                    />
-                    <span className="truncate">{activeModelPillText}</span>
-                    {activeVramSuffix && (
-                      <span className="hidden xl:inline mono text-[11.5px] text-[var(--muted)] tabular whitespace-nowrap">
-                        · {activeVramSuffix}
-                      </span>
-                    )}
-                    <ChevronDown className="h-3 w-3 shrink-0 text-[var(--muted)]" strokeWidth={1.75} />
-                  </button>
-
-                  {isGpuReady && (
-                    <button
-                      type="button"
-                      onClick={() => void handleUnloadModel()}
-                      title="Liberar GPU (0 MiB)"
-                      aria-label="Liberar GPU"
-                      className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border border-[var(--line)] bg-transparent text-[var(--muted)] hover:border-[var(--line-strong)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] active:scale-[0.95] transition-[border-color,background-color,color,transform] duration-150 cursor-pointer"
-                    >
-                      <Power className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {loadError && (
-                <div className="border-b border-[var(--line)] bg-[var(--surface-2)] px-5 py-2.5 text-[13px]">
-                  <strong>Conexión local:</strong> {loadError}
-                </div>
-              )}
-
-              <main className="min-h-0 flex-1 overflow-hidden">
-                {activeSurface === 'agent' && (
-                  <AgentWorkspace
-                    session={activeSession}
-                    workspaceDir={workspaceDir}
-                    runtime={data?.runtime ?? null}
-                    provider={data?.provider ?? null}
-                    theme={theme}
-                    selectedMode={selectedMode}
-                    loadingModel={loadingModel}
-                    modelCount={data?.models.length ?? 0}
-                    moeCount={moeCount}
-                    enabledToolCount={enabledToolCount}
-                    onSelectMode={(m) => void handleSelectMode(m)}
-                    onSessionUpdated={handleSessionUpdated}
-                    onForkAt={handleForkAt}
-                    onOpenModelSwitcher={() => setSwitcherOpen(true)}
-                    onCancelLoad={handleUnloadModel}
-                    onOpenFiles={() => setFilesOpen(true)}
-                  />
-                )}
-
-                {activeSurface !== 'agent' && (
-                  <div className="h-full overflow-y-auto p-6 sm:p-8">
+                  <div className="flex-1 overflow-y-auto p-6 sm:p-8">
                     {activeSurface === 'hf' && (
                       <HfHubTab
                         hardware={data?.hardware ?? null}
@@ -885,7 +925,6 @@ export default function App() {
                         onLoadDownloaded={handleLoadDownloaded}
                       />
                     )}
-
                     {activeSurface === 'plugins' && (
                       <PluginsCreatorTab
                         plugins={data?.plugins ?? []}
@@ -895,16 +934,17 @@ export default function App() {
                         onToolExecuted={refreshActiveSession}
                       />
                     )}
-
                     {activeSurface === 'evidence' && (
                       <EvidenceTab benchmarks={data?.benchmarks ?? null} />
                     )}
                   </div>
-                )}
-              </main>
-            </div>
+                </div>
+              )}
+            </main>
+          </div>
 
-            {/* Right Operations Dock */}
+          {/* RIGHT OPERATIONS PANEL (LocalMaxxer 4-Tab Panel: Contexto · Terminal · Tareas · Módulos) */}
+          {rightDockOpen && (
             <div className="hidden lg:block">
               <RightOpsDock
                 session={activeSession}
@@ -916,14 +956,17 @@ export default function App() {
                 openaiEndpoint={data?.openai_endpoint ?? 'http://127.0.0.1:7860/v1'}
                 v1ApiKey={data?.v1_api_key ?? ''}
                 v1ApiKeyPreview={data?.v1_api_key_preview ?? 'anm_***'}
+                activeTab={rightDockTab}
+                onSelectTab={setRightDockTab}
                 terminalExpanded={terminalExpanded}
                 onSetTerminalExpanded={setTerminalExpanded}
                 onTogglePlugin={handleTogglePlugin}
                 onForkAt={handleForkAt}
                 onSessionRefresh={refreshActiveSession}
+                onUnloadModel={handleUnloadModel}
               />
             </div>
-          </div>
+          )}
         </div>
 
         <ModelSwitcherSheet
@@ -957,7 +1000,10 @@ export default function App() {
             setSwitcherOpen(true);
           }}
           onOpenFiles={() => setFilesOpen(true)}
-          onOpenTerminal={() => setTerminalExpanded(true)}
+          onOpenTerminal={() => {
+            setRightDockTab('terminal');
+            setRightDockOpen(true);
+          }}
           onSelectMode={(m) => {
             void handleSelectMode(m);
             if (data?.runtime.phase !== 'ready') {

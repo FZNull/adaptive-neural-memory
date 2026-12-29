@@ -3,7 +3,7 @@
 //! Starts in standby mode (0 MB VRAM, zero GPU activity) until the user explicitly loads a model.
 //! Uses a per-process random internal API key and cleanly terminates the child process on unload.
 
-use crate::gguf::GgufModelInfo;
+use crate::gguf::{GgufModelInfo, ModelKind};
 use crate::planner::ExecutionPlan;
 use rand::RngCore;
 use reqwest::Client;
@@ -104,8 +104,50 @@ pub enum RuntimePhase {
 pub struct AnmTelemetry {
     pub specgate_line: Option<String>,
     pub coldskip_line: Option<String>,
+    pub hotset_line: Option<String>,
+    pub shadow_line: Option<String>,
+    pub pagekv_line: Option<String>,
+    pub profile_line: Option<String>,
+    pub progress_line: Option<String>,
     pub last_decode_tps: Option<f64>,
     pub last_prompt_tps: Option<f64>,
+}
+
+/// Translates raw `llama-server` stderr logs into an actionable Spanish root-cause error.
+pub fn classify_server_crash(logs: &[String], status_str: &str) -> String {
+    for line in logs.iter().rev() {
+        let low = line.to_ascii_lowercase();
+        if low.contains("unknown model architecture") {
+            return format!("Arquitectura no soportada por este motor llama.cpp: {}", line.trim());
+        }
+        if low.contains("out of memory")
+            || low.contains("cudamalloc failed")
+            || low.contains("cuda_error_out_of_memory")
+            || low.contains("failed to allocate")
+        {
+            return "Memoria VRAM/RAM insuficiente (OOM) al cargar el modelo. Reduce el contexto (4K–8K) o cierra apps que consuman GPU.".to_string();
+        }
+        if low.contains("type_k") && low.contains("type_v") {
+            return format!("Incompatibilidad de cuantización KV para esta arquitectura: {}", line.trim());
+        }
+        if low.contains("failed to open")
+            || low.contains("split") && low.contains("missing")
+            || low.contains("corrupted")
+        {
+            return format!("Archivo GGUF incompleto o corrupto (faltan shards): {}", line.trim());
+        }
+        if low.contains("missing tensor") || low.contains("tensor not found") {
+            return format!("Faltan tensores esperados en el GGUF (posible archivo auxiliar o versión incompatible): {}", line.trim());
+        }
+    }
+    if let Some(detail) = logs.iter().rev().find(|l| {
+        let low = l.to_ascii_lowercase();
+        (low.contains("error:") || low.contains("fatal") || low.contains("failed to load"))
+            && !low.contains("[anm-harness]")
+    }) {
+        return format!("llama-server falló ({status_str}): {}", detail.trim());
+    }
+    format!("llama-server terminó inesperadamente ({status_str}). Revisa los logs.")
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -260,6 +302,24 @@ impl RuntimeManager {
                 self.server_bin.display()
             ));
         }
+        if !model.supported_by_engine {
+            return Err(format!(
+                "Arquitectura '{}' no soportada por este motor llama.cpp/ANM. Actualiza el motor o elige un modelo compatible.",
+                model.architecture
+            ));
+        }
+        if matches!(model.model_kind, ModelKind::Draft | ModelKind::LoraAdapter) {
+            return Err(format!(
+                "'{}' es un archivo auxiliar ({}) y no puede ejecutarse como modelo principal de chat.",
+                model.file_name, model.adapter_support
+            ));
+        }
+        if model.adapter_support.contains("Incompleto") {
+            return Err(format!(
+                "Modelo multi-shard incompleto ({}). Descarga las partes faltantes desde la pestaña Descargar antes de cargarlo.",
+                model.adapter_support
+            ));
+        }
 
         // Unload any previously loaded model cleanly first
         self.unload().await;
@@ -284,9 +344,16 @@ impl RuntimeManager {
             .arg("--api-key")
             .arg(&api_key)
             .arg("--jinja")
-            .arg("--no-slots")
-            .arg("--cache-reuse")
-            .arg("256");
+            .arg("--reasoning-format")
+            .arg("auto")
+            .arg("--no-slots");
+
+        // Ensure sibling llama.dll / CUDA DLLs resolve reliably regardless of launcher cwd
+        if let Some(bin_dir) = self.server_bin.parent() {
+            let cur_path = std::env::var("PATH").unwrap_or_default();
+            let sep = if cfg!(windows) { ";" } else { ":" };
+            cmd.env("PATH", format!("{}{sep}{cur_path}", bin_dir.display()));
+        }
 
         for arg in &plan.cli_args_preview {
             cmd.arg(arg);
@@ -344,8 +411,18 @@ impl RuntimeManager {
                     let mut g = inner.write().await;
                     if line.contains("[ANM-v11 SpecGate]") || line.contains("[ANM-SpecGate]") {
                         g.telemetry.specgate_line = Some(line.clone());
-                    } else if line.contains("[ANM-v9 Cold-Skip]") || line.contains("[ANM-v10") {
+                    } else if line.contains("[ANM-v9 Cold-Skip]") || line.contains("[ANM-v10") || line.contains("[ANM-SurgicalGate]") {
                         g.telemetry.coldskip_line = Some(line.clone());
+                    } else if line.contains("[ANM-v13 HotSet]") {
+                        g.telemetry.hotset_line = Some(line.clone());
+                    } else if line.contains("[ANM-ColdShadow]") {
+                        g.telemetry.shadow_line = Some(line.clone());
+                    } else if line.contains("[ANM-PageKV]") {
+                        g.telemetry.pagekv_line = Some(line.clone());
+                    } else if line.contains("[ANM-Profile]") {
+                        g.telemetry.profile_line = Some(line.clone());
+                    } else if line.contains("[ANM-Progress]") {
+                        g.telemetry.progress_line = Some(line.clone());
                     }
                     if g.logs.len() >= 100 {
                         g.logs.pop_front();
@@ -378,7 +455,8 @@ impl RuntimeManager {
                         {
                             g.job = None;
                         }
-                        let msg = format!("llama-server terminó inesperadamente ({status}). Revisa los logs.");
+                        let snapshot_logs: Vec<String> = g.logs.iter().cloned().collect();
+                        let msg = classify_server_crash(&snapshot_logs, &status.to_string());
                         g.error = Some(msg.clone());
                         return Err(msg);
                     }
@@ -481,5 +559,19 @@ mod tests {
             drop_at.elapsed() < Duration::from_secs(2),
             "29s sleeper should have been killed immediately on job close"
         );
+    }
+
+    #[test]
+    fn crash_classifier_extracts_actionable_root_causes() {
+        let arch_logs = vec![
+            "llama_model_load: error loading model: unknown model architecture: 'future_x99'".to_string(),
+        ];
+        assert!(classify_server_crash(&arch_logs, "exit code: 1").contains("Arquitectura no soportada"));
+
+        let oom_logs = vec!["ggml_cuda_op_mul_mat: cudaMalloc failed: out of memory".to_string()];
+        assert!(classify_server_crash(&oom_logs, "exit code: 1").contains("OOM"));
+
+        let missing_logs = vec!["llama_model_load: error loading model: missing tensor 'blk.0.attn_q.weight'".to_string()];
+        assert!(classify_server_crash(&missing_logs, "exit code: 1").contains("Faltan tensores"));
     }
 }

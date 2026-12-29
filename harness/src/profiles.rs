@@ -8,6 +8,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+pub const CURRENT_PROFILE_SCHEMA: u32 = 2;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SavedModelProfile {
     pub model_id: String,
@@ -17,9 +19,21 @@ pub struct SavedModelProfile {
     pub updated_at_unix: u64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProfileStore {
+    #[serde(default)]
+    pub schema_version: u32,
+    #[serde(default)]
     pub profiles: BTreeMap<String, SavedModelProfile>,
+}
+
+impl Default for ProfileStore {
+    fn default() -> Self {
+        Self {
+            schema_version: CURRENT_PROFILE_SCHEMA,
+            profiles: BTreeMap::new(),
+        }
+    }
 }
 
 pub fn anm_data_dir() -> PathBuf {
@@ -49,15 +63,20 @@ pub fn load_or_create_v1_api_key() -> String {
 
 pub fn load_profiles() -> ProfileStore {
     let p = anm_data_dir().join("harness_profiles.json");
-    fs::read_to_string(p)
+    let loaded: Option<ProfileStore> = fs::read_to_string(p)
         .ok()
-        .and_then(|raw| serde_json::from_str(&raw).ok())
-        .unwrap_or_default()
+        .and_then(|raw| serde_json::from_str(&raw).ok());
+    match loaded {
+        Some(store) if store.schema_version >= CURRENT_PROFILE_SCHEMA => store,
+        _ => ProfileStore::default(),
+    }
 }
 
 pub fn save_profiles(store: &ProfileStore) -> std::io::Result<()> {
+    let mut stamped = store.clone();
+    stamped.schema_version = CURRENT_PROFILE_SCHEMA;
     let p = anm_data_dir().join("harness_profiles.json");
-    let raw = serde_json::to_string_pretty(store)
+    let raw = serde_json::to_string_pretty(&stamped)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
     fs::write(p, raw)
 }
@@ -102,11 +121,15 @@ pub fn load_benchmark_evidence(repo_root: &Path) -> BenchmarkEvidence {
     let mut source_files = Vec::new();
 
     let he_files = [
-        ("Stock Top-8", "results/phase18/humaneval_100_stock_top8.json"),
-        ("ANM-v10 Mass0.90 + Bookend2", "results/phase18/humaneval_100_anm_v10_mass90_b2.json"),
-        ("ANM-v9 ColdSkip 0.10", "results/phase18/humaneval_100_anm_v9_coldskip.json"),
+        ("Stock Top-8 (Exacto)", "results/phase18/humaneval_100_stock_top8.json"),
+        ("ANM-v13.1 Equilibrado (Top1Miss≤2 + HotSet)", "results/phase21/humaneval_100_anm_v13_1_top1miss2.json"),
+        ("ANM-v13.1 Rápido (DualGraph + SurgicalGate)", "results/phase21/humaneval_100_anm_v13_dual_surg.json"),
         ("ANM-v11 SpecGate v2 (Dual GPU)", "results/phase19/humaneval_100_anm_v11_specgate_v2_100.json"),
-        ("ANM-v11 SpecGate v1 (Turbo)", "results/phase19/humaneval_100_anm_v11_specgate_v1_080.json"),
+        ("ANM-v10 Mass0.90 + Bookend2", "results/phase18/humaneval_100_anm_v10_best.json"),
+        ("ANM-v9 ColdSkip 0.10", "results/phase18/humaneval_100_anm_v9_coldskip.json"),
+        ("Q4_K_M 17.3 GB · Stock Top-8 (N=25)", "results/phase21/humaneval_25_q4km_stock.json"),
+        ("Q4_K_M 17.3 GB · ANM-v13.1 Equilibrado AutoQ2K+N3 (N=25)", "results/phase21/humaneval_25_q4km_anm_v13_1_top1miss2.json"),
+        ("Q4_K_M 17.3 GB · ANM-v13.1 Rápido AutoQ2K+N3 (N=25)", "results/phase21/humaneval_25_q4km_anm_v13.json"),
     ];
 
     for (label, rel) in he_files {

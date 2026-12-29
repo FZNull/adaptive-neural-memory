@@ -1,32 +1,64 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  ArrowUp,
-  ChevronDown,
-  ChevronRight,
-  GitFork,
-  Square,
-  Terminal,
+  Cpu,
+  FolderOpen,
+  HardDrive,
+  PanelLeft,
+  PanelRight,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   api,
+  type PluginDescriptor,
   type ProviderConfig,
   type RuntimeSnapshot,
   type SessionDetail,
+  type ThinkingMode,
+  type ToolsMode,
   type TrajectoryStep,
 } from '../lib/api';
 import { FIDELITY_META, type FidelityMode } from '../lib/formatters';
-import { DotSphere } from './DotSphere';
-import { DropdownMenu, type DropdownOption } from './DropdownMenu';
+import { DitherSigil } from './DitherSigil';
+import { type DropdownOption } from './DropdownMenu';
 import { MarkdownMessage } from './MarkdownMessage';
+import { ConversationThread } from './ai/ConversationThread';
+import { ReasoningAccordion } from './ai/ReasoningAccordion';
+import {
+  ToolExecutionGroup,
+  pairToolSteps,
+  type PairedToolExecution,
+} from './ai/ToolExecutionRow';
+import { MessageActions } from './ai/MessageActions';
+import { PromptComposer, type SlashAction } from './ai/PromptComposer';
+import { WaveformOrb } from './ai/WaveformOrb';
 
 const FIDELITY_OPTIONS: DropdownOption<FidelityMode>[] = [
-  { value: 'precision', label: 'ANM · Precisión', hint: 'Top-K exacto · 95% HumanEval' },
-  { value: 'balanced', label: 'ANM · Equilibrado', hint: 'SpecGate v2 Dual · 91% · 1.78×' },
-  { value: 'fast', label: 'ANM · Rápido', hint: 'Adaptativo · hasta 3.14× NVMe' },
-  { value: 'turbo', label: 'ANM · Turbo', hint: 'Borrador veloz · hasta 3.85×' },
+  {
+    value: 'precision',
+    label: 'Precisión',
+    badge: FIDELITY_META.precision.badge,
+    hint: 'Top-K exacto + HotSet · 95% HumanEval',
+  },
+  {
+    value: 'balanced',
+    label: 'Equilibrado',
+    badge: FIDELITY_META.balanced.badge,
+    hint: 'Top1Miss≤2 + AutoQ2K+N3 (Recomendado)',
+  },
+  {
+    value: 'fast',
+    label: 'Rápido',
+    badge: FIDELITY_META.fast.badge,
+    hint: 'DualGraph + SurgicalGate 0.75 · hasta 5.75× Q4',
+  },
+  {
+    value: 'turbo',
+    label: 'Turbo',
+    badge: FIDELITY_META.turbo.badge,
+    hint: 'SpecGate v1 rápido para prosa y borradores',
+  },
 ];
 
 const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1];
@@ -45,13 +77,21 @@ interface AgentWorkspaceProps {
   workspaceDir: string;
   runtime: RuntimeSnapshot | null;
   provider: ProviderConfig | null;
+  plugins: PluginDescriptor[];
   theme: 'dark' | 'light';
   selectedMode: FidelityMode;
+  selectedCtxSize: number;
   loadingModel: LoadingModelInfo | null;
   modelCount: number;
   moeCount: number;
-  enabledToolCount: number;
+  sidebarCollapsed: boolean;
+  rightDockOpen: boolean;
+  onToggleSidebar: () => void;
+  onToggleRightDock: () => void;
+  onOpenContextInspector: () => void;
+  onTogglePlugin: (plugin: PluginDescriptor) => Promise<void>;
   onSelectMode: (mode: FidelityMode) => void;
+  onSelectCtxSize: (ctx: number) => void;
   onSessionUpdated: (detail: SessionDetail) => void;
   onForkAt: (seq: number) => Promise<void>;
   onOpenModelSwitcher: () => void;
@@ -59,18 +99,83 @@ interface AgentWorkspaceProps {
   onOpenFiles: () => void;
 }
 
+type TimelineItem =
+  | { kind: 'user'; step: TrajectoryStep }
+  | { kind: 'reasoning'; step: TrajectoryStep }
+  | { kind: 'tools'; key: string; executions: PairedToolExecution[] }
+  | { kind: 'assistant'; step: TrajectoryStep; precedingUserText: string | null };
+
+function buildTimeline(steps: TrajectoryStep[]): TimelineItem[] {
+  const items: TimelineItem[] = [];
+  let lastUserText: string | null = null;
+  let i = 0;
+  while (i < steps.length) {
+    const s = steps[i];
+    if (s.kind === 'user') {
+      lastUserText = s.content;
+      items.push({ kind: 'user', step: s });
+      i += 1;
+      continue;
+    }
+    if (s.kind === 'reasoning') {
+      items.push({ kind: 'reasoning', step: s });
+      i += 1;
+      continue;
+    }
+    if (s.kind === 'tool_call' || s.kind === 'tool_result') {
+      const bucket: TrajectoryStep[] = [];
+      const startSeq = s.seq;
+      while (
+        i < steps.length &&
+        (steps[i].kind === 'tool_call' || steps[i].kind === 'tool_result')
+      ) {
+        bucket.push(steps[i]);
+        i += 1;
+      }
+      items.push({
+        kind: 'tools',
+        key: `tools_${startSeq}_${bucket.length}`,
+        executions: pairToolSteps(bucket, false),
+      });
+      continue;
+    }
+    items.push({ kind: 'assistant', step: s, precedingUserText: lastUserText });
+    i += 1;
+  }
+  return items;
+}
+
+function AnmAvatar() {
+  return (
+    <span
+      aria-hidden="true"
+      className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] bg-[var(--cta-bg)] mono text-[9.5px] font-bold tracking-[-0.04em] text-[var(--cta-fg)] select-none"
+    >
+      ANM
+    </span>
+  );
+}
+
 export function AgentWorkspace({
   session,
   workspaceDir,
   runtime,
   provider,
+  plugins,
   theme,
   selectedMode,
+  selectedCtxSize,
   loadingModel,
   modelCount,
   moeCount,
-  enabledToolCount,
+  sidebarCollapsed,
+  rightDockOpen,
+  onToggleSidebar,
+  onToggleRightDock,
+  onOpenContextInspector,
+  onTogglePlugin,
   onSelectMode,
+  onSelectCtxSize,
   onSessionUpdated,
   onForkAt,
   onOpenModelSwitcher,
@@ -78,6 +183,8 @@ export function AgentWorkspace({
   onOpenFiles,
 }: AgentWorkspaceProps) {
   const [prompt, setPrompt] = useState('');
+  const [thinkingMode, setThinkingMode] = useState<ThinkingMode>('auto');
+  const [toolsMode, setToolsMode] = useState<ToolsMode>('auto');
   const [running, setRunning] = useState(false);
   const [liveStatus, setLiveStatus] = useState('Pensando…');
   const [pendingUserText, setPendingUserText] = useState<string | null>(null);
@@ -88,7 +195,6 @@ export function AgentWorkspace({
   const [bootElapsedSec, setBootElapsedSec] = useState(0);
 
   const abortRef = useRef<AbortController | null>(null);
-  const endRef = useRef<HTMLDivElement | null>(null);
 
   const isLocalReady = runtime?.phase === 'ready';
   const isModelStarting = loadingModel !== null || runtime?.phase === 'starting';
@@ -98,7 +204,6 @@ export function AgentWorkspace({
     Boolean(provider.model.trim());
   const canRunAgent = (isLocalReady && !isModelStarting) || isExternalConfigured;
 
-  // Live elapsed timer while running agent turn
   useEffect(() => {
     if (!running) {
       setElapsedSec(0);
@@ -111,7 +216,6 @@ export function AgentWorkspace({
     return () => window.clearInterval(id);
   }, [running]);
 
-  // Live elapsed timer while loading / hot-swapping model in GPU
   useEffect(() => {
     if (!isModelStarting) {
       setBootElapsedSec(0);
@@ -125,12 +229,6 @@ export function AgentWorkspace({
     return () => window.clearInterval(id);
   }, [isModelStarting, loadingModel?.startedAt]);
 
-  const scrollToEnd = () => {
-    window.requestAnimationFrame(() => {
-      endRef.current?.scrollIntoView({ behavior: 'smooth' });
-    });
-  };
-
   const resetLiveState = () => {
     setPendingUserText(null);
     setLiveReasoning('');
@@ -143,17 +241,15 @@ export function AgentWorkspace({
     abortRef.current?.abort();
   };
 
-  const handleSubmit = async () => {
-    const text = prompt.trim();
+  const submitPromptText = async (rawText: string) => {
+    const text = rawText.trim();
     if (!text || running || !session) return;
     if (isModelStarting) {
       toast('El modelo está cargando en GPU; espera unos segundos.');
       return;
     }
     if (!canRunAgent) {
-      toast.error(
-        'Standby (0% GPU): elige un modelo local en el selector superior o activa una API externa.',
-      );
+      toast.error('Standby (0% GPU): elige un modelo local o configura una API externa.');
       onOpenModelSwitcher();
       return;
     }
@@ -165,7 +261,6 @@ export function AgentWorkspace({
     setLiveContent('');
     setLiveTools([]);
     setLiveStatus('Conectando con el motor…');
-    scrollToEnd();
 
     const ctrl = new AbortController();
     abortRef.current = ctrl;
@@ -174,34 +269,29 @@ export function AgentWorkspace({
       await api.streamAgentTurn(
         session.meta.id,
         text,
-        { temperature: 0.2, max_tokens: 1024, signal: ctrl.signal },
         {
-          onStatus: (label) => {
-            setLiveStatus(label);
-            scrollToEnd();
-          },
+          temperature: 0.2,
+          max_tokens: 4096,
+          thinking_mode: thinkingMode,
+          tools_mode: toolsMode,
+          signal: ctrl.signal,
+        },
+        {
+          onStatus: (label) => setLiveStatus(label),
           onReasoningDelta: (chunk) => {
             setLiveStatus('Razonando…');
             setLiveReasoning((prev) => prev + chunk);
-            scrollToEnd();
           },
           onContentDelta: (chunk) => {
             setLiveStatus('Generando respuesta…');
             setLiveContent((prev) => prev + chunk);
-            scrollToEnd();
           },
-          onToolStep: (step) => {
-            setLiveTools((prev) => [...prev, step]);
-            scrollToEnd();
-          },
+          onToolStep: (step) => setLiveTools((prev) => [...prev, step]),
           onDone: (updatedSession) => {
             resetLiveState();
             onSessionUpdated(updatedSession);
-            scrollToEnd();
           },
-          onError: (message) => {
-            toast.error(message);
-          },
+          onError: (message) => toast.error(message),
         },
       );
     } catch (e) {
@@ -240,7 +330,6 @@ export function AgentWorkspace({
       } else {
         toast.error(res.output);
       }
-      scrollToEnd();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Error ejecutando herramienta');
     } finally {
@@ -250,10 +339,22 @@ export function AgentWorkspace({
   };
 
   const steps = session?.steps ?? [];
+  const timeline = useMemo(() => buildTimeline(steps), [steps]);
+  const livePairedTools = useMemo(() => pairToolSteps(liveTools, running), [liveTools, running]);
   const hasConversation = steps.length > 0 || pendingUserText !== null;
+
+  const usedTokensEst = useMemo(
+    () =>
+      steps.reduce((acc, s) => acc + (s.tokens ?? Math.ceil(s.content.length / 4)), 0) +
+      Math.ceil((liveReasoning.length + liveContent.length) / 4),
+    [steps, liveReasoning, liveContent],
+  );
 
   const effectiveMode: FidelityMode =
     isLocalReady && runtime?.active_plan ? runtime.active_plan.fidelity_mode : selectedMode;
+  const activeCtxSize =
+    isLocalReady && runtime?.active_plan ? runtime.active_plan.ctx_size : selectedCtxSize;
+  const maxCtxSize = Math.min(1_048_576, runtime?.active_model?.context_length ?? 1_048_576);
 
   const bootTargetName =
     loadingModel?.displayName ?? runtime?.active_model?.display_name ?? 'Modelo GGUF';
@@ -262,27 +363,70 @@ export function AgentWorkspace({
   const bootStrategy =
     runtime?.active_plan?.strategy_name ??
     `ANM · ${FIDELITY_META[loadingModel?.mode ?? selectedMode].label}`;
+  const progressLine = runtime?.telemetry?.progress_line ?? null;
+  const progressPctMatch = progressLine?.match(/\((\d{1,3})%\)/);
+  const determinateBootPct = progressPctMatch
+    ? Math.min(100, Math.max(0, Number(progressPctMatch[1])))
+    : null;
   const latestBootLog =
+    progressLine ??
     [...(runtime?.recent_logs ?? [])].reverse().find((line) => line.trim().length > 0) ??
-    'Inicializando servidor llama-server y reservando caché VRAM…';
-
-  const statusLabel = isModelStarting
-    ? `Cargando ${bootTargetName} (${bootElapsedSec.toFixed(1)} s)`
-    : running
-      ? `${liveStatus} (${elapsedSec.toFixed(1)} s)`
-      : provider?.kind === 'external_open_ai'
-        ? `API Externa · ${provider.model}`
-        : isLocalReady && runtime?.active_model
-          ? `${runtime.active_model.display_name} · ${FIDELITY_META[effectiveMode].label}`
-          : 'Standby · 0 MiB VRAM';
+    'Inicializando llama-server y reservando caché VRAM…';
 
   const composerModelLabel = isModelStarting
     ? `Cargando ${bootTargetName}…`
     : provider?.kind === 'external_open_ai'
       ? `API · ${provider.model || 'Externa'}`
       : isLocalReady && runtime?.active_model
-        ? `${runtime.active_model.display_name} · ${runtime.active_model.quant_label}`
-        : 'Seleccionar modelo';
+        ? `${runtime.active_model.display_name} (${runtime.active_model.quant_label})`
+        : 'Elegir modelo';
+
+  const lastAssistantStep = [...steps].reverse().find((s) => s.kind === 'assistant');
+  const hudDecodeTps =
+    runtime?.telemetry.last_decode_tps ?? lastAssistantStep?.decode_tps ?? null;
+  const hudPromptTps = runtime?.telemetry.last_prompt_tps ?? null;
+  const activeSpecMode = runtime?.active_plan?.speculation?.mode ?? null;
+
+  const rawWorkspaceSlug = workspaceDir.split(/[\\/]/).filter(Boolean).pop() || '';
+  const workspaceSlug = !rawWorkspaceSlug || rawWorkspaceSlug === '.' ? 'hipo' : rawWorkspaceSlug;
+
+  const slashActions: SlashAction[] = [
+    {
+      command: 'hardware',
+      label: 'Perfilar hardware',
+      description: 'Medir VRAM libre, RAM y ancho de banda PCIe/NVMe',
+      icon: 'hardware',
+      run: () => void handleQuickTool('anm_probe_hardware', {}, 'anm_probe_hardware'),
+    },
+    {
+      command: 'models',
+      label: 'Model Studio',
+      description: 'Abrir selector de modelos locales y API',
+      icon: 'models',
+      run: () => onOpenModelSwitcher(),
+    },
+    {
+      command: 'scan',
+      label: 'Auditar GGUFs',
+      description: 'Inspeccionar arquitectura, tokenizer y soporte ANM',
+      icon: 'models',
+      run: () => void handleQuickTool('anm_scan_models', {}, 'anm_scan_models'),
+    },
+    {
+      command: 'files',
+      label: 'Explorar archivos',
+      description: 'Abrir el árbol de archivos del workspace',
+      icon: 'files',
+      run: () => onOpenFiles(),
+    },
+    {
+      command: 'workspace',
+      label: 'Listar workspace',
+      description: 'Ejecutar fs_list sobre la raíz del proyecto',
+      icon: 'workspace',
+      run: () => void handleQuickTool('fs_list', { subpath: '' }, 'fs_list'),
+    },
+  ];
 
   const loadingBanner = (
     <AnimatePresence>
@@ -292,14 +436,14 @@ export function AgentWorkspace({
           initial={{ opacity: 0, y: -8, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -6, scale: 0.98 }}
-          transition={{ duration: 0.18, ease: EASE_OUT }}
+          transition={{ duration: 0.16, ease: EASE_OUT }}
           role="status"
           aria-live="polite"
-          className="mx-auto mb-5 w-full max-w-2xl rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] px-4 py-3.5"
+          className="mx-auto mb-5 w-full max-w-[780px] rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-4 py-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--ink)] animate-pulse" />
+            <div className="flex min-w-0 items-center gap-3">
+              <WaveformOrb active className="text-[var(--ink)]" />
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="truncate text-[13.5px] font-semibold text-[var(--ink)]">
@@ -330,14 +474,20 @@ export function AgentWorkspace({
             </div>
           </div>
 
-          <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-[var(--inset)]">
-            <div className="anm-indeterminate-bar h-full rounded-full bg-[var(--track-fill)]" />
+          <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-[var(--inset)]">
+            {determinateBootPct !== null ? (
+              <motion.div
+                className="h-full rounded-full bg-[var(--track-fill)]"
+                initial={false}
+                animate={{ width: `${determinateBootPct}%` }}
+                transition={{ duration: 0.2, ease: EASE_OUT }}
+              />
+            ) : (
+              <div className="anm-indeterminate-bar h-full rounded-full bg-[var(--track-fill)]" />
+            )}
           </div>
 
-          <div
-            className="mt-2 truncate mono text-[11.5px] text-[var(--subtle)]"
-            title={latestBootLog}
-          >
+          <div className="mt-1.5 truncate mono text-[11px] text-[var(--subtle)]" title={latestBootLog}>
             {latestBootLog}
           </div>
         </motion.div>
@@ -345,362 +495,294 @@ export function AgentWorkspace({
     </AnimatePresence>
   );
 
+  const composerEl = (
+    <PromptComposer
+      value={prompt}
+      onChange={setPrompt}
+      onSubmit={() => void submitPromptText(prompt)}
+      onStop={handleStop}
+      running={running}
+      isModelStarting={isModelStarting}
+      isModelReady={isLocalReady || isExternalConfigured}
+      canRunAgent={canRunAgent}
+      composerModelLabel={composerModelLabel}
+      activeCtxSize={activeCtxSize}
+      maxCtxSize={maxCtxSize}
+      usedTokensEst={usedTokensEst}
+      effectiveMode={isModelStarting ? (loadingModel?.mode ?? selectedMode) : effectiveMode}
+      fidelityOptions={FIDELITY_OPTIONS}
+      thinkingMode={thinkingMode}
+      toolsMode={toolsMode}
+      plugins={plugins}
+      onTogglePlugin={onTogglePlugin}
+      onSelectMode={onSelectMode}
+      onSelectCtxSize={onSelectCtxSize}
+      onChangeThinkingMode={setThinkingMode}
+      onChangeToolsMode={setToolsMode}
+      onOpenModelSwitcher={onOpenModelSwitcher}
+      onOpenFiles={onOpenFiles}
+      onOpenContextInspector={onOpenContextInspector}
+      slashActions={slashActions}
+    />
+  );
+
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      {/* Main calm operator stage with soft bottom fade mask above composer */}
-      <div className="relative min-h-0 flex-1 overflow-hidden">
-        <div className="h-full overflow-y-auto px-6 pt-6 pb-10 sm:px-12">
-          {!hasConversation ? (
-            <div className="mx-auto flex min-h-full max-w-2xl flex-col justify-center pb-6">
-              {loadingBanner}
-
-              <div className="flex flex-col items-center text-center">
-                <DotSphere
-                  active={running || isLocalReady || isModelStarting}
-                  theme={theme}
-                  size={78}
-                />
-                <button
-                  type="button"
-                  onClick={onOpenModelSwitcher}
-                  className="mt-4 inline-flex items-center gap-2 rounded-full border border-[var(--line-strong)] bg-[var(--surface)]/85 px-3.5 py-1 text-[12px] font-medium text-[var(--ink)] cursor-pointer transition-[border-color,background-color,transform] duration-150 hover:border-[var(--ink)] active:scale-[0.97]"
-                >
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      isModelStarting
-                        ? 'bg-[var(--ink)] animate-pulse'
-                        : running || isLocalReady
-                          ? 'bg-[var(--ink)]'
-                          : 'border border-[var(--muted)] bg-transparent'
-                    }`}
-                  />
-                  <span>{statusLabel}</span>
-                  <ChevronDown className="h-3 w-3 text-[var(--muted)]" strokeWidth={1.75} />
-                </button>
-              </div>
-
-              <div className="mt-10 space-y-3.5 text-[14.5px] leading-[1.65] text-[var(--ink)]/92">
-                <p className="m-0 max-w-[68ch]">
-                  Workspace local conectado en{' '}
-                  <span className="mono text-[13px] text-[var(--ink)]">
-                    {workspaceDir.split(/[\\/]/).filter(Boolean).pop() || workspaceDir || 'workspace'}
-                  </span>
-                  . Detectados <span className="mono tabular">{modelCount}</span> archivos GGUF (
-                  <span className="mono tabular">{moeCount}</span> MoE compatibles con ANM-v11) y{' '}
-                  <span className="mono tabular">{enabledToolCount}</span> herramientas de plugins
-                  listas para operar.
-                </p>
-
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-[13px] text-[var(--muted)]">
-                  <button
-                    type="button"
-                    onClick={onOpenModelSwitcher}
-                    className="inline-flex items-center gap-1.5 cursor-pointer border-0 bg-transparent p-0 text-[13px] text-[var(--muted)] hover:text-[var(--ink)]"
-                  >
-                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--subtle)]" />
-                    <span>Cambiar modelo local o API externa</span>
-                    <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={onOpenFiles}
-                    className="inline-flex items-center gap-1.5 cursor-pointer border-0 bg-transparent p-0 text-[13px] text-[var(--muted)] hover:text-[var(--ink)]"
-                  >
-                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--subtle)]" />
-                    <span>Explorar archivos</span>
-                    <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  </button>
-                </div>
-
-                <div className="flex flex-wrap gap-2 pt-4">
-                  <button
-                    type="button"
-                    disabled={running}
-                    onClick={() => void handleQuickTool('fs_list', { subpath: '' }, 'fs_list')}
-                    className="anm-btn anm-btn-sm anm-btn-ghost"
-                  >
-                    Listar workspace
-                  </button>
-                  <button
-                    type="button"
-                    disabled={running}
-                    onClick={() =>
-                      void handleQuickTool('anm_probe_hardware', {}, 'anm_probe_hardware')
-                    }
-                    className="anm-btn anm-btn-sm anm-btn-ghost"
-                  >
-                    Perfilar GPU/RAM
-                  </button>
-                  <button
-                    type="button"
-                    disabled={running}
-                    onClick={() => void handleQuickTool('anm_scan_models', {}, 'anm_scan_models')}
-                    className="anm-btn anm-btn-sm anm-btn-ghost"
-                  >
-                    Auditar GGUFs
-                  </button>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="mx-auto max-w-2xl space-y-6 pb-8">
-              {loadingBanner}
-
-              {/* Compact live sphere header during active session */}
-              <div className="flex items-center justify-between gap-3 border-b border-[var(--line)] pb-4">
-                <div className="flex min-w-0 items-center gap-3">
-                  <DotSphere
-                    active={running || isLocalReady || isModelStarting}
-                    theme={theme}
-                    size={34}
-                  />
-                  <div className="min-w-0">
-                    <div className="text-[13px] font-medium text-[var(--ink)] truncate">
-                      {session?.meta.title}
-                    </div>
-                    <div className="mono text-[12px] text-[var(--subtle)] tabular truncate">
-                      {statusLabel}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {steps.map((step) => {
-                if (step.kind === 'user') {
-                  return (
-                    <div key={step.seq} className="flex justify-end">
-                      <div className="max-w-[82%] rounded-2xl bg-[var(--surface-2)] px-4 py-3 text-[14px] leading-relaxed text-[var(--ink)] whitespace-pre-wrap">
-                        {step.content}
-                      </div>
-                    </div>
-                  );
-                }
-
-                if (step.kind === 'reasoning') {
-                  return (
-                    <details
-                      key={step.seq}
-                      className="border-l border-[var(--line-strong)] pl-3.5 text-[12.5px] text-[var(--muted)]"
-                    >
-                      <summary className="cursor-pointer font-medium text-[var(--ink)]">
-                        {step.title}
-                        {step.duration_ms ? ` · ${step.duration_ms} ms` : ''}
-                      </summary>
-                      <pre className="mt-2 m-0 whitespace-pre-wrap mono text-[12px] leading-relaxed">
-                        {step.content}
-                      </pre>
-                    </details>
-                  );
-                }
-
-                if (step.kind === 'tool_call' || step.kind === 'tool_result') {
-                  return (
-                    <details
-                      key={step.seq}
-                      open={step.kind === 'tool_result'}
-                      className="anm-dock-well px-4 py-3 text-[12.5px]"
-                    >
-                      <summary className="flex cursor-pointer items-center justify-between gap-2 font-medium text-[var(--ink)]">
-                        <span className="flex items-center gap-2">
-                          <Terminal className="h-3.5 w-3.5 opacity-75" strokeWidth={1.75} />
-                          <span>{step.title}</span>
-                        </span>
-                        <span className="mono text-[12px] text-[var(--subtle)] tabular">
-                          #{step.seq}
-                          {step.duration_ms != null ? ` · ${step.duration_ms} ms` : ''}
-                        </span>
-                      </summary>
-                      <pre className="mt-2.5 m-0 max-h-60 overflow-auto whitespace-pre-wrap mono text-[12px] leading-relaxed text-[var(--muted)]">
-                        {step.content}
-                      </pre>
-                    </details>
-                  );
-                }
-
-                return (
-                  <div key={step.seq} className="space-y-2.5">
-                    <MarkdownMessage content={step.content} />
-                    <div className="flex items-center justify-between gap-2 pt-1 text-[12px] text-[var(--subtle)]">
-                      <span className="mono tabular">
-                        #{step.seq}
-                        {step.decode_tps ? ` · ${step.decode_tps.toFixed(1)} tok/s` : ''}
-                        {step.tokens ? ` · ${step.tokens} tok` : ''}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => void onForkAt(step.seq)}
-                        className="inline-flex items-center gap-1 cursor-pointer border-0 bg-transparent text-[12px] text-[var(--muted)] hover:text-[var(--ink)]"
-                      >
-                        <GitFork className="h-3 w-3" strokeWidth={1.75} />
-                        <span>Bifurcar</span>
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-
-              {/* Optimistic User Bubble + Real-Time Streaming Activity */}
-              {pendingUserText && (
-                <div className="space-y-4">
-                  <div className="flex justify-end">
-                    <div className="max-w-[82%] rounded-2xl bg-[var(--surface-2)] px-4 py-3 text-[14px] leading-relaxed text-[var(--ink)] whitespace-pre-wrap">
-                      {pendingUserText}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2.5 text-[13px] text-[var(--muted)]">
-                    <DotSphere active theme={theme} size={22} />
-                    <span className="font-medium text-[var(--ink)]">{liveStatus}</span>
-                    <span className="mono text-[12px] text-[var(--subtle)] tabular">
-                      {elapsedSec.toFixed(1)}s
-                    </span>
-                  </div>
-
-                  {liveReasoning && (
-                    <details
-                      open
-                      className="border-l border-[var(--line-strong)] pl-3.5 text-[12.5px] text-[var(--muted)]"
-                    >
-                      <summary className="cursor-pointer font-medium text-[var(--ink)]">
-                        Razonamiento en vivo
-                      </summary>
-                      <pre className="mt-2 m-0 max-h-48 overflow-auto whitespace-pre-wrap mono text-[12px] leading-relaxed">
-                        {liveReasoning}
-                      </pre>
-                    </details>
-                  )}
-
-                  {liveTools.map((ts, idx) => (
-                    <details
-                      key={`lt_${idx}`}
-                      open={ts.kind === 'tool_result'}
-                      className="anm-dock-well px-4 py-3 text-[12.5px]"
-                    >
-                      <summary className="flex cursor-pointer items-center justify-between gap-2 font-medium text-[var(--ink)]">
-                        <span className="flex items-center gap-2">
-                          <Terminal className="h-3.5 w-3.5 opacity-75" strokeWidth={1.75} />
-                          <span>{ts.title}</span>
-                        </span>
-                        {ts.duration_ms != null && (
-                          <span className="mono text-[12px] text-[var(--subtle)] tabular">
-                            {ts.duration_ms} ms
-                          </span>
-                        )}
-                      </summary>
-                      <pre className="mt-2 m-0 max-h-48 overflow-auto whitespace-pre-wrap mono text-[12px] text-[var(--muted)]">
-                        {ts.content}
-                      </pre>
-                    </details>
-                  ))}
-
-                  {liveContent && <MarkdownMessage content={liveContent} />}
-                </div>
-              )}
-
-              <div ref={endRef} />
-            </div>
+    <div className={`flex h-full min-h-0 flex-col ${!hasConversation ? 'anm-halftone-bg' : 'bg-[var(--canvas)]'}`}>
+      {/* Single 52px Chat Header with Live Telemetry HUD (LocalMaxxer layout, pure monochrome) */}
+      <div className="flex h-[52px] shrink-0 items-center justify-between gap-4 border-b border-[var(--line)] bg-[var(--canvas)] px-4 sm:px-5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          {sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={onToggleSidebar}
+              aria-label="Mostrar barra lateral"
+              title="Mostrar barra lateral"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border-0 bg-transparent text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              <PanelLeft className="h-4 w-4" strokeWidth={1.75} />
+            </button>
+          )}
+          <h2 className="m-0 truncate text-[14.5px] font-semibold tracking-[-0.015em] text-[var(--ink)]">
+            {hasConversation ? (session?.meta.title ?? 'Sesión activa') : workspaceSlug}
+          </h2>
+          {activeSpecMode && activeSpecMode !== 'off' && isLocalReady && (
+            <span className="hidden md:inline-flex items-center rounded border border-[var(--line-strong)] bg-[var(--surface)] px-1.5 py-0.5 mono text-[10.5px] text-[var(--muted)]">
+              spec:{activeSpecMode}
+            </span>
           )}
         </div>
 
-        {/* Soft gradient fade mask directly above composer so scrolled text never hard-clips */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-[var(--canvas)] via-[var(--canvas)]/80 to-transparent"
-        />
-      </div>
-
-      {/* Floating Rounded Composer */}
-      <div className="px-6 pb-5 pt-1 sm:px-12">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void handleSubmit();
-          }}
-          className="anm-composer mx-auto max-w-2xl px-4 py-3"
-        >
-          <textarea
-            rows={2}
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                void handleSubmit();
-              }
-            }}
-            disabled={running}
-            placeholder={
-              canRunAgent
-                ? 'Describe una tarea autónoma para el agente…'
-                : 'Standby (0% GPU) — elige un modelo abajo o usa las acciones rápidas…'
-            }
-            aria-label="Instrucción del agente"
-            className="w-full resize-none border-0 bg-transparent text-[14px] leading-relaxed text-[var(--ink)] outline-none placeholder:text-[var(--subtle)]"
-          />
-
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={onOpenModelSwitcher}
-                disabled={running}
-                aria-label="Cambiar modelo activo"
-                className="inline-flex max-w-[240px] min-h-[30px] items-center gap-1.5 rounded-lg border border-transparent bg-transparent px-2 text-[12.5px] font-medium text-[var(--ink)] hover:bg-[var(--pill-bg)] active:scale-[0.97] transition-[background-color,transform] duration-150 cursor-pointer disabled:opacity-50"
-              >
-                <span
-                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                    isModelStarting
-                      ? 'bg-[var(--ink)] animate-pulse'
-                      : isLocalReady || isExternalConfigured
-                        ? 'bg-[var(--ink)]'
-                        : 'border border-[var(--muted)] bg-transparent'
-                  }`}
-                />
-                <span className="truncate">{composerModelLabel}</span>
-                <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-65" strokeWidth={1.75} />
-              </button>
-
-              <span className="h-3.5 w-px shrink-0 bg-[var(--line-strong)]" aria-hidden="true" />
-
-              <DropdownMenu
-                value={isModelStarting ? (loadingModel?.mode ?? selectedMode) : effectiveMode}
-                options={FIDELITY_OPTIONS}
-                onChange={onSelectMode}
-                disabled={running || isModelStarting}
-                direction="up"
-                compact
-                ariaLabel="Modo de fidelidad ANM"
-              />
-            </div>
-
-            <div className="flex shrink-0 items-center gap-2.5">
-              <span className="hidden mono text-[11.5px] text-[var(--subtle)] md:inline">
-                Ctrl+K
+        {/* Live Telemetry HUD (Prefill · Decode tok/s · Side Panel Toggle) */}
+        <div className="flex shrink-0 items-center gap-5">
+          <div className="hidden sm:flex items-center gap-5">
+            <div className="flex flex-col">
+              <span className="text-[11px] leading-tight text-[var(--subtle)]">Prefill</span>
+              <span className="mono text-[13px] font-semibold leading-tight text-[var(--ink)] tabular">
+                {hudPromptTps != null ? `${Math.round(hudPromptTps)} tok/s` : '—'}
               </span>
-              {running ? (
-                <button
-                  type="button"
-                  onClick={handleStop}
-                  aria-label="Detener generación"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border-0 bg-[var(--cta-bg)] text-[var(--cta-fg)] transition-transform duration-150 active:scale-[0.95] cursor-pointer"
-                >
-                  <Square className="h-3.5 w-3.5 fill-current" strokeWidth={1.75} />
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  disabled={!prompt.trim() || isModelStarting}
-                  aria-label="Enviar instrucción"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border-0 bg-[var(--pill-active-bg)] text-[var(--pill-active-ink)] transition-[transform,opacity,background-color] duration-150 hover:bg-[var(--cta-bg)] hover:text-[var(--cta-fg)] active:scale-[0.95] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
-                >
-                  <ArrowUp className="h-4 w-4" strokeWidth={1.75} />
-                </button>
-              )}
+            </div>
+            <div className="flex flex-col">
+              <span className="text-[11px] leading-tight text-[var(--subtle)]">Velocidad</span>
+              <span className="mono text-[13px] font-semibold leading-tight text-[var(--ink)] tabular">
+                {hudDecodeTps != null ? `${hudDecodeTps.toFixed(1)} tok/s` : '—'}
+              </span>
             </div>
           </div>
-        </form>
+
+          <button
+            type="button"
+            onClick={onToggleRightDock}
+            aria-label={rightDockOpen ? 'Ocultar panel lateral' : 'Mostrar panel lateral'}
+            title="Panel de Contexto, Terminal y Tareas (Ctrl+.)"
+            className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+              rightDockOpen
+                ? 'border-[var(--line-strong)] bg-[var(--surface-2)] text-[var(--ink)]'
+                : 'border-transparent bg-transparent text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
+            }`}
+          >
+            <PanelRight className="h-4 w-4" strokeWidth={1.75} />
+          </button>
+        </div>
       </div>
+
+      {/* Main Scrollable Thread or Clean Halftone Empty Opening */}
+      <ConversationThread centered={!hasConversation}>
+        {!hasConversation ? (
+          <div className="w-full py-6">
+            {loadingBanner}
+
+            <div className="flex flex-col items-center text-center">
+              <DitherSigil
+                active={running || isLocalReady || isModelStarting}
+                theme={theme}
+                size={112}
+              />
+
+              <h1 className="mt-5 mb-0 text-[28px] sm:text-[30px] font-semibold tracking-[-0.03em] text-[var(--ink)]">
+                ¿En qué trabajamos hoy?
+              </h1>
+
+              <p className="mt-2 mb-0 max-w-[52ch] text-balance text-[13.5px] leading-relaxed text-[var(--muted)]">
+                Motor C++/CUDA local en{' '}
+                <span className="mono text-[12.5px] text-[var(--ink)]">{workspaceSlug}</span> ·{' '}
+                <span className="mono tabular text-[var(--ink)]">{modelCount}</span>{' '}
+                {modelCount === 1 ? 'GGUF local' : 'GGUF locales'} (
+                <span className="mono tabular text-[var(--ink)]">{moeCount}</span> MoE)
+              </p>
+            </div>
+
+            <div className="mt-8">{composerEl}</div>
+
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                disabled={running}
+                onClick={() =>
+                  void handleQuickTool('anm_probe_hardware', {}, 'anm_probe_hardware')
+                }
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface)]/80 px-3 text-[12px] text-[var(--muted)] hover:border-[var(--line-strong)] hover:text-[var(--ink)] active:scale-[0.97] transition-[border-color,color,transform] duration-140 cursor-pointer disabled:opacity-40"
+              >
+                <Cpu className="h-3.5 w-3.5 opacity-75" strokeWidth={1.75} />
+                <span>Perfilar GPU y RAM</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={running}
+                onClick={() => void handleQuickTool('anm_scan_models', {}, 'anm_scan_models')}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface)]/80 px-3 text-[12px] text-[var(--muted)] hover:border-[var(--line-strong)] hover:text-[var(--ink)] active:scale-[0.97] transition-[border-color,color,transform] duration-140 cursor-pointer disabled:opacity-40"
+              >
+                <HardDrive className="h-3.5 w-3.5 opacity-75" strokeWidth={1.75} />
+                <span>Auditar GGUFs</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={running}
+                onClick={onOpenFiles}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface)]/80 px-3 text-[12px] text-[var(--muted)] hover:border-[var(--line-strong)] hover:text-[var(--ink)] active:scale-[0.97] transition-[border-color,color,transform] duration-140 cursor-pointer disabled:opacity-40"
+              >
+                <FolderOpen className="h-3.5 w-3.5 opacity-75" strokeWidth={1.75} />
+                <span>Explorar archivos</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-5 pb-4">
+            {loadingBanner}
+
+            {timeline.map((item) => {
+              if (item.kind === 'user') {
+                return (
+                  <div key={`u_${item.step.seq}`} className="flex justify-end">
+                    <div className="max-w-[78%] rounded-[12px] bg-[var(--surface-2)] px-4 py-2.5 text-[14.5px] leading-[1.6] text-[var(--ink)] whitespace-pre-wrap break-words">
+                      {item.step.content}
+                    </div>
+                  </div>
+                );
+              }
+
+              if (item.kind === 'reasoning') {
+                return (
+                  <div key={`r_${item.step.seq}`} className="flex items-start gap-3">
+                    <span className="w-6 shrink-0" aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <ReasoningAccordion
+                        content={item.step.content}
+                        title={item.step.title}
+                        durationMs={item.step.duration_ms}
+                        tokens={item.step.tokens}
+                        isStreaming={false}
+                        hasFinalContent={true}
+                      />
+                    </div>
+                  </div>
+                );
+              }
+
+              if (item.kind === 'tools') {
+                return (
+                  <div key={item.key} className="flex items-start gap-3">
+                    <span className="w-6 shrink-0" aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <ToolExecutionGroup executions={item.executions} />
+                    </div>
+                  </div>
+                );
+              }
+
+              const isEmptyFallback = item.step.content.trim() === '(sin texto generado)';
+              return (
+                <div key={`a_${item.step.seq}`} className="group flex items-start gap-3">
+                  <AnmAvatar />
+                  <div className="min-w-0 flex-1">
+                    {isEmptyFallback ? (
+                      <div className="rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-4 py-3 text-[13px] text-[var(--muted)]">
+                        El modelo agotó el límite de tokens en el bloque de razonamiento sin emitir
+                        respuesta final. Abre la traza arriba o cambia el nivel de pensamiento.
+                      </div>
+                    ) : (
+                      <MarkdownMessage content={item.step.content} />
+                    )}
+
+                    <MessageActions
+                      content={item.step.content}
+                      seq={item.step.seq}
+                      decodeTps={item.step.decode_tps}
+                      tokens={item.step.tokens}
+                      durationMs={item.step.duration_ms}
+                      canRegenerate={Boolean(item.precedingUserText) && !running && canRunAgent}
+                      onRegenerate={() => {
+                        if (item.precedingUserText) {
+                          void submitPromptText(item.precedingUserText);
+                        }
+                      }}
+                      onFork={() => void onForkAt(item.step.seq)}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+
+            {/* Optimistic live streaming reply */}
+            {pendingUserText && (
+              <div className="space-y-4">
+                <div className="flex justify-end">
+                  <div className="max-w-[78%] rounded-[12px] bg-[var(--surface-2)] px-4 py-2.5 text-[14.5px] leading-[1.6] text-[var(--ink)] whitespace-pre-wrap break-words">
+                    {pendingUserText}
+                  </div>
+                </div>
+
+                {liveReasoning && (
+                  <div className="flex items-start gap-3">
+                    <span className="w-6 shrink-0" aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <ReasoningAccordion
+                        content={liveReasoning}
+                        isStreaming={running && !liveContent}
+                        hasFinalContent={liveContent.length > 0}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {livePairedTools.length > 0 && (
+                  <div className="flex items-start gap-3">
+                    <span className="w-6 shrink-0" aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <ToolExecutionGroup executions={livePairedTools} defaultOpen={true} />
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-start gap-3">
+                  <AnmAvatar />
+                  <div className="min-w-0 flex-1">
+                    {liveContent ? (
+                      <MarkdownMessage content={liveContent} />
+                    ) : (
+                      <div className="inline-flex items-center gap-2.5 py-1 text-[13px] text-[var(--muted)]">
+                        <WaveformOrb active className="text-[var(--ink)]" />
+                        <span className="font-medium text-[var(--ink)]">{liveStatus}</span>
+                        <span className="mono text-[12px] text-[var(--subtle)] tabular">
+                          {elapsedSec.toFixed(1)} s
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </ConversationThread>
+
+      {/* Pinned bottom two-tier composer once chat is active */}
+      {hasConversation && (
+        <div className="shrink-0 bg-[var(--canvas)] px-4 pt-2 pb-4 sm:px-6">
+          {composerEl}
+        </div>
+      )}
     </div>
   );
 }

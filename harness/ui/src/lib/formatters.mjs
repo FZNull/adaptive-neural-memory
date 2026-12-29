@@ -6,52 +6,84 @@ export const FIDELITY_META = {
   precision: {
     id: 'precision',
     label: 'Precisión',
-    shortDesc: 'Top-K exacto sin aproximación. Máxima fidelidad.',
+    badge: 'Exacto',
+    shortDesc: 'Top-K exacto sin aproximación + N1 HotSet (arranque sin frío).',
     vramPct: 100,
     ramPct: 68,
     nvmePct: 32,
     humanevalPass: '95 / 100',
     humanevalSpeed: '13.7 tok/s (1.00×)',
-    nvmeSpeed: '6.7 tok/s (1.00×)',
-    gateSummary: 'Sin omisión de expertos · ClassLRU exacto',
+    nvmeSpeed: 'AutoQ2K+N3 · KLD 0.061',
+    gateSummary: 'Top-K exacto · HotSet persistente · 0% omisión de expertos',
   },
   balanced: {
     id: 'balanced',
     label: 'Equilibrado',
-    shortDesc: 'ANM-v11 SpecGate v2 Dual en GPU (masa ≥85% + confianza ≥80%).',
-    vramPct: 73,
-    ramPct: 27,
-    nvmePct: 10,
-    humanevalPass: '91 / 100',
-    humanevalSpeed: '24.3 tok/s (1.78×)',
-    nvmeSpeed: '16.3 tok/s (2.44×)',
-    gateSummary: '72.6% en VRAM pura · Rollback 0.001 ms en especialistas fríos',
+    badge: '94% · 3.34×',
+    shortDesc: 'ANM-v13.1 DualGraph + SurgicalGate + Top1Miss≤2 + HotSet (Recomendado).',
+    vramPct: 86,
+    ramPct: 14,
+    nvmePct: 6,
+    humanevalPass: '94 / 100',
+    humanevalSpeed: '45.6 tok/s (3.34×)',
+    nvmeSpeed: '33.3 tok/s · 96% Q4 (5.23×)',
+    gateSummary: 'Top1Miss≤2 + H6 Bookend + AutoQ2K+N3 en desborde NVMe',
   },
   fast: {
     id: 'fast',
     label: 'Rápido',
-    shortDesc: 'Política adaptativa por arquitectura (v10 Mass0.90 / SpecGate 0.65 MLA / NVMe 0.80+CS).',
-    vramPct: 82,
-    ramPct: 18,
-    nvmePct: 6,
-    humanevalPass: '92 / 100',
-    humanevalSpeed: '19.5 tok/s (1.43×)',
-    nvmeSpeed: '21.0 tok/s (3.14×)',
-    gateSummary: 'Adapta estrategia según MoE GQA, DeltaNet, MLA o desborde NVMe',
+    badge: '91% · 3.89×',
+    shortDesc: 'ANM-v13.1 DualGraph + SurgicalGate 0.75 + AutoQ2K+N3 Max (45% Shadow VRAM).',
+    vramPct: 91,
+    ramPct: 9,
+    nvmePct: 4,
+    humanevalPass: '91 / 100',
+    humanevalSpeed: '53.1 tok/s (3.89×)',
+    nvmeSpeed: '36.6 tok/s · 92% Q4 (5.75×)',
+    gateSummary: 'Máximo rendimiento útil en MoE GQA, DeltaNet, MLA y Q4 NVMe',
   },
   turbo: {
     id: 'turbo',
     label: 'Turbo',
-    shortDesc: 'SpecGate v1 por probabilidad (borrador veloz; mayor riesgo en sintaxis estricta).',
-    vramPct: 91,
-    ramPct: 9,
+    badge: 'Borrador',
+    shortDesc: 'DualGraph + SpecGate v1 veloz para prosa y borradores (mayor riesgo en código).',
+    vramPct: 94,
+    ramPct: 6,
     nvmePct: 3,
     humanevalPass: '77 / 100',
     humanevalSpeed: '52.5 tok/s (3.85×)',
-    nvmeSpeed: '24.8 tok/s peak',
-    gateSummary: 'Solo compuerta de logit p₁ ≥ 0.80 · Ideal para prosa/borradores',
+    nvmeSpeed: 'Hasta 51.4 tok/s pico',
+    gateSummary: 'Compuerta ligera p₁ ≥ 0.80 · Ideal para exploración rápida',
   },
 };
+
+export function describeModelCompat(model) {
+  if (!model) return { tag: 'Desconocido', tone: 'muted' };
+  if (model.supported_by_engine === false) {
+    return { tag: 'No soportado', tone: 'muted' };
+  }
+  if (model.model_kind === 'lora_adapter' || model.model_kind === 'draft') {
+    return { tag: 'Auxiliar', tone: 'muted' };
+  }
+  if (model.model_kind === 'dense') {
+    return { tag: 'Denso · CUDA', tone: 'subtle' };
+  }
+  const arch = (model.architecture || '').toLowerCase();
+  const quant = (model.quant_label || '').toUpperCase();
+  const bpw = Number(model.estimated_bpw);
+  const fragile =
+    (Number.isFinite(bpw) && bpw > 0 && bpw < 2.15) ||
+    arch.includes('loop') ||
+    quant.startsWith('IQ1') ||
+    quant.startsWith('TQ1');
+  if (model.model_kind === 'moe' && fragile) {
+    return { tag: 'ANM Seguro', tone: 'subtle' };
+  }
+  if (model.anm_capable || model.model_kind === 'moe') {
+    return { tag: 'ANM-v13.1', tone: 'strong' };
+  }
+  return { tag: 'Estándar', tone: 'muted' };
+}
 
 export function formatBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
@@ -145,7 +177,12 @@ export function groupHfFiles(files) {
   const nvme = [];
   const other = [];
   for (const f of files || []) {
-    if (f.is_auxiliary || !f.fit?.fits_disk) {
+    if (
+      f.is_auxiliary ||
+      f.probe?.is_auxiliary ||
+      f.probe?.supported_by_engine === false ||
+      !f.fit?.fits_disk
+    ) {
       other.push(f);
     } else if (
       f.fit.memory_tier === 'vram_resident' ||

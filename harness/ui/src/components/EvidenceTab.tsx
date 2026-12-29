@@ -8,8 +8,8 @@ export function EvidenceTab({ benchmarks }: EvidenceTabProps) {
   if (!benchmarks || (benchmarks.humaneval.length === 0 && benchmarks.multi_arch.length === 0)) {
     return (
       <p className="py-12 text-center text-[14px] text-[var(--muted)]">
-        No se encontraron JSONs de evidencia en <code>results/phase18</code> o{' '}
-        <code>results/phase19</code>.
+        No se encontraron JSONs de evidencia en <code>results/phase18</code>,{' '}
+        <code>results/phase19</code> o <code>results/phase21</code>.
       </p>
     );
   }
@@ -21,7 +21,7 @@ export function EvidenceTab({ benchmarks }: EvidenceTabProps) {
         <div>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="m-0 text-[16px] font-semibold text-[var(--ink)]">
-              HumanEval/0..99 Oficial (N = 100 · Qwen3-Coder-30B IQ2_M · 4400 MiB · sin DFlash)
+              HumanEval Oficial (ANM-v13.1 · RTX 4060 8 GB · sin DFlash)
             </h2>
             <span className="mono text-[12px] text-[var(--subtle)]">temp=0.0 · seed=42</span>
           </div>
@@ -31,31 +31,31 @@ export function EvidenceTab({ benchmarks }: EvidenceTabProps) {
               <thead>
                 <tr className="border-b border-[var(--line-strong)] text-[12px] text-[var(--subtle)]">
                   <th className="py-2.5 pr-4 font-medium">Configuración</th>
-                  <th className="py-2.5 px-3 font-medium text-right">pass@1 ↑</th>
-                  <th className="py-2.5 px-3 font-medium text-right">avg tok/s ↑</th>
-                  <th className="py-2.5 px-3 font-medium text-right">Tiempo ↓</th>
-                  <th className="py-2.5 pl-3 font-medium text-right">Errores (syn / asr / rt ↓)</th>
+                  <th className="py-2.5 px-3 font-medium text-right whitespace-nowrap">pass@1 ↑</th>
+                  <th className="py-2.5 px-3 font-medium text-right whitespace-nowrap">avg tok/s ↑</th>
+                  <th className="py-2.5 px-3 font-medium text-right whitespace-nowrap">Tiempo ↓</th>
+                  <th className="py-2.5 pl-3 font-medium text-right whitespace-nowrap">Errores (syn / asr / rt ↓)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--line)]">
                 {benchmarks.humaneval.map((row) => {
-                  const highlight = row.label.includes('SpecGate v2');
+                  const highlight = row.label.includes('ANM-v13.1 Equilibrado');
                   return (
                     <tr
                       key={row.label}
                       className={highlight ? 'bg-[var(--surface-2)] font-medium' : ''}
                     >
                       <td className="py-3 pr-4 text-[var(--ink)]">{row.label}</td>
-                      <td className="py-3 px-3 text-right mono tabular text-[var(--ink)]">
+                      <td className="py-3 px-3 text-right mono tabular text-[var(--ink)] whitespace-nowrap">
                         {row.passed}/{row.total} ({row.pass_pct.toFixed(1)}%)
                       </td>
-                      <td className="py-3 px-3 text-right mono tabular text-[var(--ink)]">
+                      <td className="py-3 px-3 text-right mono tabular text-[var(--ink)] whitespace-nowrap">
                         {row.avg_tps.toFixed(2)}
                       </td>
-                      <td className="py-3 px-3 text-right mono tabular text-[var(--muted)]">
+                      <td className="py-3 px-3 text-right mono tabular text-[var(--muted)] whitespace-nowrap">
                         {row.wall_s.toFixed(1)} s
                       </td>
-                      <td className="py-3 pl-3 text-right mono tabular text-[var(--muted)]">
+                      <td className="py-3 pl-3 text-right mono tabular text-[var(--muted)] whitespace-nowrap">
                         {row.syntax_errors} / {row.assertion_errors} / {row.runtime_errors}
                       </td>
                     </tr>

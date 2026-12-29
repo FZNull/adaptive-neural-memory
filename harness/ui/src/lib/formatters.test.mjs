@@ -10,6 +10,7 @@ import {
   splitRepoId,
   formatShardBadge,
   groupHfFiles,
+  describeModelCompat,
 } from './formatters.mjs';
 
 test('formatBytes and formatMibAsGib produce readable units', () => {
@@ -76,9 +77,33 @@ test('groupHfFiles partitions files into recommended, nvme, and other/auxiliary'
     { file_name: 'c.gguf', is_auxiliary: false, fit: { memory_tier: 'three_tier_nvme_overflow', fits_disk: true } },
     { file_name: 'mmproj.gguf', is_auxiliary: true, fit: { memory_tier: 'vram_resident', fits_disk: true } },
     { file_name: 'huge.gguf', is_auxiliary: false, fit: { memory_tier: 'three_tier_nvme_overflow', fits_disk: false } },
+    { file_name: 'future.gguf', is_auxiliary: false, probe: { supported_by_engine: false }, fit: { memory_tier: 'vram_resident', fits_disk: true } },
   ];
   const g = groupHfFiles(files);
   assert.equal(g.recommended.length, 2);
   assert.equal(g.nvme.length, 1);
-  assert.equal(g.other.length, 2);
+  assert.equal(g.other.length, 3);
+});
+
+test('describeModelCompat classifies universal MoE, fragile 1-bit/looped, dense, and aux models', () => {
+  assert.equal(
+    describeModelCompat({ model_kind: 'moe', architecture: 'qwen3moe', quant_label: 'Q4_K_M', estimated_bpw: 4.5, anm_capable: true }).tag,
+    'ANM-v13.1',
+  );
+  assert.equal(
+    describeModelCompat({ model_kind: 'moe', architecture: 'inkling2_loop', quant_label: 'IQ1_S', estimated_bpw: 1.56, anm_capable: true }).tag,
+    'ANM Seguro',
+  );
+  assert.equal(
+    describeModelCompat({ model_kind: 'dense', architecture: 'llama', quant_label: 'Q4_K_M', estimated_bpw: 4.5, anm_capable: false }).tag,
+    'Denso · CUDA',
+  );
+  assert.equal(
+    describeModelCompat({ model_kind: 'draft', architecture: 'qwen3', quant_label: 'Q4_K_M', estimated_bpw: 4.5, anm_capable: false }).tag,
+    'Auxiliar',
+  );
+  assert.equal(
+    describeModelCompat({ model_kind: 'moe', architecture: 'future99', supported_by_engine: false }).tag,
+    'No soportado',
+  );
 });

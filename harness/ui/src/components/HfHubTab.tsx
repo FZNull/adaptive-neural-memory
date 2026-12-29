@@ -50,12 +50,13 @@ interface HfHubTabProps {
 }
 
 const QUICK_CATEGORIES = [
-  { label: 'Qwen3-30B-A3B', q: 'Qwen3-30B-A3B GGUF' },
+  { label: 'gpt-oss-20b', q: 'gpt-oss-20b GGUF' },
+  { label: 'DeepSeek-V2-Lite', q: 'DeepSeek-V2-Lite GGUF' },
+  { label: 'Nemotron-3 Nano', q: 'Nemotron-3-Nano GGUF' },
+  { label: 'Mixtral-8x7B', q: 'Mixtral-8x7B GGUF' },
+  { label: 'LFM2-MoE', q: 'LFM2 MoE GGUF' },
   { label: 'Qwen3.5-35B-A3B', q: 'Qwen3.5-35B-A3B GGUF' },
   { label: 'GLM-4.7-Flash', q: 'GLM-4.7-Flash GGUF' },
-  { label: 'DeepSeek-R1', q: 'DeepSeek-R1 GGUF' },
-  { label: 'Llama-4 Scout', q: 'Llama-4 Scout GGUF' },
-  { label: 'Unsloth MoE', q: 'unsloth A3B GGUF' },
 ];
 
 const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1];
@@ -141,6 +142,17 @@ export function HfHubTab({
     const isDone = f.already_local || job?.state === 'completed';
     const shardBadge = formatShardBadge(f.shard_count);
     const localMatch = isDone ? findLocalMatch(f) : undefined;
+    const probe = f.probe;
+    const unsupportedArch = probe ? !probe.supported_by_engine : false;
+    const probeBadge = probe
+      ? !probe.supported_by_engine
+        ? `Arch no soportada: ${probe.architecture}`
+        : probe.is_auxiliary
+          ? `Auxiliar · ${probe.block_count ?? 0}L`
+          : probe.model_kind === 'moe'
+            ? `MoE · ${probe.architecture}${probe.expert_count ? ` · ${probe.expert_count}E` : ''}${probe.expert_used_count ? ` Top-${probe.expert_used_count}` : ''}`
+            : `Denso · ${probe.architecture}${probe.block_count ? ` · ${probe.block_count}L` : ''}`
+      : null;
 
     const slashIdx = f.path.lastIndexOf('/');
     const subdir = slashIdx > 0 ? f.path.slice(0, slashIdx) : '';
@@ -149,7 +161,7 @@ export function HfHubTab({
     return (
       <div
         key={f.path}
-        className="flex flex-col gap-2.5 py-3 sm:flex-row sm:items-center sm:justify-between"
+        className="flex flex-col gap-2.5 py-3.5 sm:flex-row sm:items-center sm:justify-between"
       >
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -159,6 +171,17 @@ export function HfHubTab({
             <span className="mono text-[13px] font-semibold text-[var(--ink)] tabular">
               {f.size_gb.toFixed(2)} GB
             </span>
+            {probeBadge && (
+              <span
+                className={`rounded px-1.5 py-0.5 mono text-[11px] ${
+                  unsupportedArch
+                    ? 'border border-[var(--line-strong)] bg-[var(--surface-2)] text-[var(--muted)] line-through'
+                    : 'bg-[var(--pill-bg)] text-[var(--ink)]'
+                }`}
+              >
+                {probeBadge}
+              </span>
+            )}
             {shardBadge && (
               <span className="inline-flex items-center gap-1 rounded bg-[var(--pill-bg)] px-1.5 py-0.5 mono text-[11px] text-[var(--muted)]">
                 <Layers className="h-3 w-3" strokeWidth={1.75} />
@@ -168,7 +191,7 @@ export function HfHubTab({
             <span className="text-[12px] text-[var(--muted)]">{f.fit.label}</span>
           </div>
           <div
-            className="mt-1 truncate mono text-[12px] text-[var(--subtle)]"
+            className="mt-1 truncate mono text-[11.5px] text-[var(--subtle)]"
             title={displaySubpath}
           >
             {displaySubpath}
@@ -186,7 +209,7 @@ export function HfHubTab({
                 type="button"
                 onClick={() => void onCancelDownload(job.job_id)}
                 aria-label={`Cancelar descarga de ${f.file_name}`}
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--line-strong)] bg-transparent text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line-strong)] bg-transparent text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" strokeWidth={1.75} />
               </button>
@@ -195,29 +218,33 @@ export function HfHubTab({
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--muted)]">
                 <Check className="h-3.5 w-3.5 text-[var(--ink)]" strokeWidth={2} />
-                <span>En biblioteca</span>
+                <span>Local</span>
               </span>
               {localMatch && (
                 <button
                   type="button"
                   onClick={() => void onLoadDownloaded(localMatch.path)}
-                  className="anm-btn anm-btn-sm"
+                  className="anm-btn anm-btn-sm anm-btn-primary"
                 >
-                  <Play className="h-3 w-3" strokeWidth={1.75} />
+                  <Play className="h-3 w-3" strokeWidth={2} />
                   <span>Cargar</span>
                 </button>
               )}
             </div>
+          ) : unsupportedArch ? (
+            <span className="mono text-[11.5px] text-[var(--subtle)]">No soportado</span>
           ) : !f.fit.fits_disk ? (
             <span className="mono text-[12px] text-[var(--subtle)]">Sin espacio</span>
           ) : (
             <button
               type="button"
               onClick={() => void onStartDownload(f.repo_id, f.path, f.shard_paths, f.size_bytes)}
-              className="anm-btn anm-btn-sm anm-btn-primary"
+              className={`anm-btn anm-btn-sm ${f.is_auxiliary ? '' : 'anm-btn-primary'}`}
             >
               <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span>{job?.state === 'cancelled' || job?.state === 'error' ? 'Reanudar' : 'Descargar'}</span>
+              <span>
+                {job?.state === 'cancelled' || job?.state === 'error' ? 'Reanudar' : 'Descargar'}
+              </span>
             </button>
           )}
         </div>
@@ -229,37 +256,44 @@ export function HfHubTab({
   const showQueueBody = activeJobs.length > 0 || !queueCollapsed;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      {/* Header: Search + Hardware Budget Strip + Category Pills */}
+    <div className="mx-auto max-w-6xl space-y-6">
+      {/* Clean Editorial Header + Inline Hardware Strip */}
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3.5 text-[12.5px]">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[var(--muted)] tabular">
-            <span className="font-semibold text-[var(--ink)]">Presupuesto local</span>
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--line)] pb-4">
+          <div>
+            <h1 className="m-0 text-[22px] font-semibold tracking-[-0.025em] text-[var(--ink)]">
+              Descargar modelos GGUF
+            </h1>
+            <p className="mt-1 mb-0 text-[13.5px] text-[var(--muted)]">
+              Evalúa compatibilidad ANM-v13.1 contra tu VRAM, RAM libre y disco antes de descargar.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-[var(--muted)] tabular">
             <span>
               VRAM{' '}
               <strong className="mono font-medium text-[var(--ink)]">
-                {hardware?.gpu.detected ? formatMibAsGib(hardware.gpu.vram_total_mib) : 'Solo CPU'}
+                {hardware?.gpu.detected ? formatMibAsGib(hardware.gpu.vram_total_mib) : 'CPU'}
               </strong>
             </span>
             <span>
               RAM{' '}
               <strong className="mono font-medium text-[var(--ink)]">
-                {hardware ? formatMibAsGib(hardware.ram_total_mib) : '—'}
+                {hardware
+                  ? `${formatMibAsGib(hardware.ram_available_mib)} / ${formatMibAsGib(hardware.ram_total_mib)}`
+                  : '—'}
               </strong>
             </span>
             <span className="inline-flex items-center gap-1">
               <HardDrive className="h-3.5 w-3.5 text-[var(--subtle)]" strokeWidth={1.75} />
-              <span>Disco libre</span>{' '}
               <strong className="mono font-medium text-[var(--ink)]">
                 {hardware ? `${hardware.disk_free_gb.toFixed(1)} GB` : '—'}
               </strong>
             </span>
           </div>
-          <span className="mono text-[12px] text-[var(--subtle)]">
-            Multi-shard automático · Reanudable
-          </span>
         </div>
 
+        {/* Search Input + Quick Family Chips */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -276,17 +310,25 @@ export function HfHubTab({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar repositorios GGUF en Hugging Face (ej. unsloth Qwen3.5)…"
+              placeholder="Buscar en Hugging Face Hub (ej. Qwen3.5, GLM-4.7, Mixtral, DeepSeek)…"
               aria-label="Buscar repositorios GGUF en Hugging Face"
-              className="anm-input w-full !pl-10"
+              className="anm-input !min-h-[42px] w-full !pl-10 text-[14px]"
             />
           </div>
-          <button type="submit" disabled={searching} className="anm-btn anm-btn-primary">
+          <button
+            type="submit"
+            disabled={searching}
+            className="anm-btn anm-btn-primary !min-h-[42px] !px-5"
+          >
             <span>{searching ? 'Buscando…' : 'Buscar'}</span>
           </button>
         </form>
 
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Categorías rápidas">
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label="Modelos destacados"
+        >
           {QUICK_CATEGORIES.map((cat) => {
             const active = query.toLowerCase() === cat.q.toLowerCase();
             return (
@@ -297,7 +339,7 @@ export function HfHubTab({
                   setQuery(cat.q);
                   void runSearch(cat.q);
                 }}
-                className={`min-h-[30px] whitespace-nowrap rounded-lg border px-2.5 text-[12px] font-medium cursor-pointer transition-[border-color,color,background-color,transform] duration-150 active:scale-[0.97] ${
+                className={`min-h-[30px] shrink-0 whitespace-nowrap rounded-full border px-3 text-[12px] font-medium cursor-pointer transition-[border-color,color,background-color,transform] duration-150 active:scale-[0.97] ${
                   active
                     ? 'border-[var(--cta-bg)] bg-[var(--cta-bg)] text-[var(--cta-fg)]'
                     : 'border-[var(--line)] bg-transparent text-[var(--muted)] hover:border-[var(--line-strong)] hover:text-[var(--ink)]'
@@ -310,16 +352,16 @@ export function HfHubTab({
         </div>
       </div>
 
-      {/* Active / Recent Downloads Panel (pinned at top when active, collapsible when done) */}
+      {/* Compact Live Transfers Bar */}
       <AnimatePresence initial={false}>
         {downloads.length > 0 && (
           <motion.section
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.18, ease: EASE_OUT }}
-            aria-label="Cola de descargas"
-            className="border-y border-[var(--line-strong)] bg-[var(--surface)]/65 px-4 py-3"
+            transition={{ duration: 0.16, ease: EASE_OUT }}
+            aria-label="Transferencias activas"
+            className="rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)]/80 px-4 py-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <button
@@ -366,7 +408,9 @@ export function HfHubTab({
                   const eta = d.state === 'downloading' ? formatEta(d.eta_seconds) : '';
                   const shardLabel = formatShardBadge(
                     d.shard_count,
-                    d.state === 'downloading' || d.state === 'queued' ? d.current_shard : undefined,
+                    d.state === 'downloading' || d.state === 'queued'
+                      ? d.current_shard
+                      : undefined,
                   );
                   const stateLabel =
                     d.state === 'downloading'
@@ -443,24 +487,24 @@ export function HfHubTab({
                               onClick={() => void onLoadDownloaded(d.target_path)}
                               className="anm-btn anm-btn-sm anm-btn-primary"
                             >
-                              <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
+                              <Play className="h-3.5 w-3.5" strokeWidth={1.9} />
                               <span>Cargar ahora</span>
                             </button>
                           )}
                         </div>
                       </div>
 
-                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--inset)]">
+                      <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-[var(--inset)]">
                         <motion.div
                           className="h-full rounded-full bg-[var(--track-fill)]"
                           initial={false}
                           animate={{ width: `${Math.min(100, Math.max(0, d.progress_pct))}%` }}
-                          transition={{ duration: 0.25, ease: EASE_OUT }}
+                          transition={{ duration: 0.22, ease: EASE_OUT }}
                         />
                       </div>
 
                       {d.error && (
-                        <p className="mt-1.5 m-0 text-[12px] text-[var(--ink)]">{d.error}</p>
+                        <p className="mt-1.5 mb-0 text-[12px] text-[var(--ink)]">{d.error}</p>
                       )}
                     </div>
                   );
@@ -471,12 +515,11 @@ export function HfHubTab({
         )}
       </AnimatePresence>
 
-      {/* Two-Column Catalog Split (Repos left, Quantizations right) */}
-      <div className="grid grid-cols-1 gap-8 border-t border-[var(--line)] pt-5 lg:grid-cols-12">
-        {/* Left: Repositories */}
-        <div className="lg:col-span-5 lg:border-r lg:border-[var(--line)] lg:pr-6">
+      {/* Two-Column Editorial Split: Repos (Left) + Grouped Quantizations (Right) */}
+      <div className="grid grid-cols-1 gap-8 border-t border-[var(--line)] pt-5 md:grid-cols-12">
+        <div className="md:col-span-5 md:border-r md:border-[var(--line)] md:pr-6">
           <div className="flex items-baseline justify-between">
-            <h2 className="m-0 text-[14px] font-semibold text-[var(--ink)]">
+            <h2 className="m-0 text-[13.5px] font-semibold text-[var(--ink)]">
               Repositorios GGUF
             </h2>
             <span className="mono text-[12px] text-[var(--subtle)] tabular">
@@ -484,11 +527,11 @@ export function HfHubTab({
             </span>
           </div>
 
-          <div className="mt-3 max-h-[520px] divide-y divide-[var(--line)] overflow-y-auto border-t border-[var(--line)]">
+          <div className="mt-3 max-h-[540px] divide-y divide-[var(--line)] overflow-y-auto border-t border-[var(--line)]">
             {repos.length === 0 ? (
-              <p className="py-10 text-[13.5px] leading-relaxed text-[var(--muted)]">
-                Elige una categoría o escribe un modelo para consultar Hugging Face Hub y evaluar
-                qué cuantizaciones caben en tu VRAM, RAM o NVMe antes de descargar.
+              <p className="py-12 text-[13.5px] leading-relaxed text-[var(--muted)]">
+                Elige una familia arriba o escribe un modelo para consultar Hugging Face Hub y ver
+                qué cuantizaciones encajan en tu GPU, RAM o NVMe.
               </p>
             ) : (
               repos.map((r) => {
@@ -499,14 +542,20 @@ export function HfHubTab({
                     key={r.id}
                     type="button"
                     onClick={() => void inspectRepo(r.id)}
-                    className={`w-full border-0 px-3 py-3 text-left cursor-pointer transition-colors duration-150 ${
+                    className={`relative w-full border-0 px-3.5 py-3 text-left cursor-pointer transition-colors duration-125 ${
                       active
                         ? 'bg-[var(--surface-2)]'
-                        : 'bg-transparent hover:bg-[var(--surface-2)]/55'
+                        : 'bg-transparent hover:bg-[var(--surface-2)]/50'
                     }`}
                   >
+                    {active && (
+                      <span
+                        className="absolute top-2 bottom-2 left-0 w-[2px] rounded-r bg-[var(--ink)]"
+                        aria-hidden="true"
+                      />
+                    )}
                     {org && (
-                      <div className="mono text-[11.5px] text-[var(--subtle)] truncate">{org}</div>
+                      <div className="mono text-[11px] text-[var(--subtle)] truncate">{org}</div>
                     )}
                     <div className="mt-0.5 text-[13.5px] font-medium text-[var(--ink)] break-words leading-snug">
                       {name}
@@ -534,15 +583,14 @@ export function HfHubTab({
           </div>
         </div>
 
-        {/* Right: Grouped Quantizations */}
-        <div className="lg:col-span-7">
+        <div className="md:col-span-7">
           <div className="flex items-baseline justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="m-0 truncate text-[14px] font-semibold text-[var(--ink)]">
-                {selectedParts ? selectedParts.name : 'Cuantizaciones y ajuste local'}
+              <h2 className="m-0 truncate text-[13.5px] font-semibold text-[var(--ink)]">
+                {selectedParts ? selectedParts.name : 'Cuantizaciones y ajuste ANM-v13.1'}
               </h2>
               {selectedParts?.org && (
-                <div className="mono text-[12px] text-[var(--subtle)]">{selectedParts.org}</div>
+                <div className="mono text-[11.5px] text-[var(--subtle)]">{selectedParts.org}</div>
               )}
             </div>
             {selectedRepo && (
@@ -552,19 +600,19 @@ export function HfHubTab({
                 rel="noreferrer"
                 className="inline-flex shrink-0 items-center gap-1 text-[12px] text-[var(--muted)] hover:text-[var(--ink)] no-underline"
               >
-                <span>Ver en HF</span>
+                <span>Hugging Face</span>
                 <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
               </a>
             )}
           </div>
 
-          <div className="mt-3 max-h-[520px] space-y-6 overflow-y-auto border-t border-[var(--line)] pt-4">
+          <div className="mt-3 max-h-[540px] space-y-6 overflow-y-auto border-t border-[var(--line)] pt-4">
             {loadingFiles ? (
-              <p className="py-10 text-[13.5px] text-[var(--muted)]">
+              <p className="py-12 text-[13.5px] text-[var(--muted)]">
                 Agrupando shards GGUF y evaluando ajuste en VRAM / RAM / NVMe…
               </p>
             ) : files.length === 0 ? (
-              <p className="py-10 text-[13.5px] text-[var(--muted)]">
+              <p className="py-12 text-[13.5px] text-[var(--muted)]">
                 Selecciona un repositorio a la izquierda para inspeccionar sus cuantizaciones GGUF.
               </p>
             ) : (
@@ -573,7 +621,7 @@ export function HfHubTab({
                   <section aria-label="Recomendados para tu PC">
                     <div className="flex items-baseline justify-between pb-1.5">
                       <h3 className="m-0 text-[12.5px] font-semibold text-[var(--ink)]">
-                        Recomendados para tu PC
+                        Recomendados para tu equipo
                       </h3>
                       <span className="mono text-[11.5px] text-[var(--subtle)] tabular">
                         {grouped.recommended.length}
@@ -586,10 +634,10 @@ export function HfHubTab({
                 )}
 
                 {grouped.nvme.length > 0 && (
-                  <section aria-label="Streaming NVMe ANM">
+                  <section aria-label="Streaming NVMe AutoQ2K+N3">
                     <div className="flex items-baseline justify-between pb-1.5">
                       <h3 className="m-0 text-[12.5px] font-semibold text-[var(--ink)]">
-                        Streaming NVMe (ANM)
+                        Streaming NVMe · AutoQ2K+N3
                       </h3>
                       <span className="mono text-[11.5px] text-[var(--subtle)] tabular">
                         {grouped.nvme.length}
@@ -614,7 +662,8 @@ export function HfHubTab({
                       <span>Otras cuantizaciones / Auxiliares ({grouped.other.length})</span>
                       <ChevronDown
                         className={`h-3.5 w-3.5 transition-transform duration-150 ${
-                          otherOpen || (grouped.recommended.length === 0 && grouped.nvme.length === 0)
+                          otherOpen ||
+                          (grouped.recommended.length === 0 && grouped.nvme.length === 0)
                             ? 'rotate-180'
                             : ''
                         }`}

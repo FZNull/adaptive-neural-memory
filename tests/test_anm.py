@@ -492,13 +492,22 @@ class TestPhase2Helpers(unittest.TestCase):
             finally:
                 cm.close()
 
-        # M4 guard: qwen35_35b_moe respects 8k/16k/32k ctx switcher
-        from anm.core.registry import apply_ctx_mode
+        # M4 guard: ctx switcher works cleanly even on a clean checkout with empty models/
+        from anm.core.registry import ModelProfile, apply_ctx_mode
         profs = discover_models(Path(__file__).resolve().parent.parent)
-        self.assertGreaterEqual(len(profs), 3)
-        if "qwen35_35b_moe" in profs:
-            self.assertEqual(apply_ctx_mode(profs["qwen35_35b_moe"], "8k").ctx_size, 8192)
-            self.assertEqual(apply_ctx_mode(profs["qwen35_35b_moe"], "16k").ctx_size, 16384)
+        self.assertIsInstance(profs, dict)
+        sample_prof = profs.get("qwen35_35b_moe") or ModelProfile(
+            model_id="qwen35_35b_moe",
+            display_name="Sample Hybrid MoE",
+            family="qwen35",
+            arch_kind="hybrid_linear",
+            model_path=Path("sample.gguf"),
+            ctx_size=32768,
+            cpu_moe=True,
+            moe_cache_mib=4600,
+        )
+        self.assertEqual(apply_ctx_mode(sample_prof, "8k").ctx_size, 8192)
+        self.assertEqual(apply_ctx_mode(sample_prof, "16k").ctx_size, 16384)
 
         # ANM-v9 Prototype: Single-Copy Nested Bit-Planes + Water-Filling + SRAC hardware model
         from anm.v9_prototype import NestedBitPlaneExpert, allocate_waterfill_levels, simulate_anm_v9_decode

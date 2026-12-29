@@ -131,12 +131,12 @@ fn builtin_plugins() -> Vec<PluginDescriptor> {
                 },
                 ToolSpec {
                     name: "fs_write".into(),
-                    description: "Crea o sobrescribe un archivo dentro del workspace.".into(),
+                    description: "Crea o sobrescribe un archivo dentro del workspace (crea carpetas padre si faltan). Usa siempre el nombre exacto pedido en 'path' (nunca placeholder.txt).".into(),
                     parameters: json!({
                         "type": "object",
                         "required": ["path", "content"],
                         "properties": {
-                            "path": { "type": "string", "description": "Ruta relativa dentro del workspace" },
+                            "path": { "type": "string", "description": "Ruta relativa exacta dentro del workspace (ej. tmp/script.py)" },
                             "content": { "type": "string", "description": "Contenido completo UTF-8" }
                         }
                     }),
@@ -165,8 +165,8 @@ fn builtin_plugins() -> Vec<PluginDescriptor> {
         },
         PluginDescriptor {
             id: "anm.runtime".into(),
-            name: "Motor ANM-v11 y Perfilador".into(),
-            description: "Permite al agente inspeccionar tu GPU/RAM/NVMe, escanear GGUFs locales y calcular planes ANM.".into(),
+            name: "Motor ANM-v13.1 y Perfilador".into(),
+            description: "Permite al agente inspeccionar tu GPU/RAM/NVMe, escanear GGUFs locales y calcular planes universales ANM-v13.1.".into(),
             builtin: true,
             enabled: true,
             slot: "inspector".into(),
@@ -184,7 +184,7 @@ fn builtin_plugins() -> Vec<PluginDescriptor> {
                 },
                 ToolSpec {
                     name: "anm_plan_model".into(),
-                    description: "Calcula el plan de ejecución ANM-v11 para un modelo local y modo de fidelidad.".into(),
+                    description: "Calcula el plan de ejecución universal ANM-v13.1 para un modelo local y modo de fidelidad.".into(),
                     parameters: json!({
                         "type": "object",
                         "required": ["model_query"],
@@ -335,7 +335,10 @@ pub fn openai_tool_definitions() -> Vec<Value> {
 }
 
 /// Strictly jail any relative path inside `workspace_root` (blocks `..`, drive roots, symlinks out).
+/// Allows non-existent intermediate subdirectories so `fs_write` can create nested paths safely.
 pub fn resolve_jailed_path(workspace_root: &Path, rel: &str) -> Result<PathBuf, String> {
+    use std::path::Component;
+
     if rel.contains('\0') {
         return Err("Ruta con byte nulo rechazada.".into());
     }
@@ -343,40 +346,73 @@ pub fn resolve_jailed_path(workspace_root: &Path, rel: &str) -> Result<PathBuf, 
         .canonicalize()
         .map_err(|e| format!("Workspace inválido: {e}"))?;
     let trimmed = rel.trim().trim_start_matches(['/', '\\']);
-    let candidate = if trimmed.is_empty() {
-        base.clone()
-    } else {
-        let p = Path::new(trimmed);
-        if p.is_absolute() {
-            return Err("Solo se permiten rutas relativas dentro del workspace.".into());
+    if trimmed.is_empty() {
+        return Ok(base);
+    }
+
+    let p = Path::new(trimmed);
+    if p.is_absolute() {
+        return Err("Solo se permiten rutas relativas dentro del workspace.".into());
+    }
+
+    let mut resolved = base.clone();
+    let mut exists_so_far = true;
+    for comp in p.components() {
+        match comp {
+            Component::CurDir => {}
+            Component::Normal(seg) => {
+                resolved.push(seg);
+                if exists_so_far && resolved.exists() {
+                    resolved = resolved
+                        .canonicalize()
+                        .map_err(|e| format!("Error resolviendo ruta: {e}"))?;
+                    if !resolved.starts_with(&base) {
+                        return Err("Acceso bloqueado: la ruta sale del workspace activo.".into());
+                    }
+                } else {
+                    exists_so_far = false;
+                }
+            }
+            Component::ParentDir => {
+                return Err("Acceso bloqueado: la ruta sale del workspace activo.".into());
+            }
+            Component::Prefix(_) | Component::RootDir => {
+                return Err("Solo se permiten rutas relativas dentro del workspace.".into());
+            }
         }
-        base.join(p)
-    };
-    // For existing files canonicalize directly; for new files canonicalize nearest existing ancestor
-    let resolved = if candidate.exists() {
-        candidate
-            .canonicalize()
-            .map_err(|e| format!("Error resolviendo ruta: {e}"))?
-    } else {
-        let parent = candidate
-            .parent()
-            .ok_or_else(|| "Ruta padre inválida.".to_string())?;
-        if !parent.exists() {
-            return Err("El directorio padre no existe.".into());
-        }
-        let canon_parent = parent
-            .canonicalize()
-            .map_err(|e| format!("Error resolviendo carpeta padre: {e}"))?;
-        let leaf = candidate
-            .file_name()
-            .ok_or_else(|| "Nombre de archivo inválido.".to_string())?;
-        canon_parent.join(leaf)
-    };
+    }
 
     if !resolved.starts_with(&base) {
         return Err("Acceso bloqueado: la ruta sale del workspace activo.".into());
     }
     Ok(resolved)
+}
+
+/// Reject hallucinated generic `.txt` filenames when small quants forget the target path after emitting long code.
+fn is_hallucinated_placeholder_code_write(rel_path: &str, content: &str) -> bool {
+    let leaf = rel_path
+        .trim()
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let generic_txt = matches!(
+        leaf.as_str(),
+        "placeholder.txt" | "example.txt" | "file.txt" | "untitled.txt"
+    );
+    if !generic_txt {
+        return false;
+    }
+    let looks_like_code = content.contains("from __future__")
+        || content.contains("import ")
+        || content.contains("def ")
+        || content.contains("class ")
+        || content.contains("fn main")
+        || content.contains("function ")
+        || content.contains("#!/usr/bin")
+        || content.contains("#include ")
+        || content.contains("package main");
+    looks_like_code
 }
 
 pub async fn execute_tool(
@@ -435,12 +471,25 @@ pub async fn execute_tool(
             })
         }
         "fs_write" => {
-            let p = args.get("path").and_then(Value::as_str).unwrap_or("");
+            let p = args.get("path").and_then(Value::as_str).unwrap_or("").trim();
             let content = args.get("content").and_then(Value::as_str).unwrap_or("");
-            resolve_jailed_path(workspace_root, p).and_then(|full| {
-                fs::write(&full, content).map_err(|e| format!("Error escribiendo archivo: {e}"))?;
-                Ok(format!("Escrito {} ({} bytes).", full.display(), content.len()))
-            })
+            if p.is_empty() {
+                Err("El parámetro 'path' no puede estar vacío; indica el nombre exacto del archivo a escribir.".into())
+            } else if is_hallucinated_placeholder_code_write(p, content) {
+                Err(format!(
+                    "Nombre de archivo genérico rechazado ('{p}' con código fuente). Indica el nombre real de archivo pedido por el usuario (ej. 'tmp/scratch_sys_audit.py') o entrega el código directamente en el chat."
+                ))
+            } else {
+                resolve_jailed_path(workspace_root, p).and_then(|full| {
+                    if let Some(parent) = full.parent() {
+                        fs::create_dir_all(parent)
+                            .map_err(|e| format!("Error creando carpeta padre: {e}"))?;
+                    }
+                    fs::write(&full, content)
+                        .map_err(|e| format!("Error escribiendo archivo: {e}"))?;
+                    Ok(format!("Escrito {} ({} bytes).", full.display(), content.len()))
+                })
+            }
         }
         "fs_search" => {
             let q = args.get("query").and_then(Value::as_str).unwrap_or("").trim();
@@ -656,7 +705,28 @@ mod tests {
     fn jail_blocks_path_traversal_outside_workspace() {
         let root = std::env::current_dir().unwrap();
         assert!(resolve_jailed_path(&root, "Cargo.toml").is_ok());
+        assert!(resolve_jailed_path(&root, "tmp_nonexistent_sub/demo.py").is_ok());
         assert!(resolve_jailed_path(&root, "../../Windows/System32").is_err());
         assert!(resolve_jailed_path(&root, "C:\\Windows\\win.ini").is_err());
+    }
+
+    #[test]
+    fn placeholder_code_write_guard_blocks_hallucinated_placeholder_txt() {
+        assert!(is_hallucinated_placeholder_code_write(
+            "placeholder.txt",
+            "from __future__ import annotations\nimport os\ndef main(): pass\n"
+        ));
+        assert!(is_hallucinated_placeholder_code_write(
+            "tmp/example.txt",
+            "fn main() { println!(\"hi\"); }"
+        ));
+        assert!(!is_hallucinated_placeholder_code_write(
+            "tmp/scratch_sys_audit.py",
+            "import os\ndef main(): pass\n"
+        ));
+        assert!(!is_hallucinated_placeholder_code_write(
+            "placeholder.txt",
+            "nota simple en texto plano"
+        ));
     }
 }

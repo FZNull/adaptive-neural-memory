@@ -1,11 +1,13 @@
-//! ANM Adaptive Fidelity Execution Planner.
+//! ANM-v13.1 Adaptive Fidelity Execution Planner (Universal MoE + Dense + Fragile Guard).
 //!
 //! Maps `(GgufModelInfo, HardwareProfile, FidelityMode, ctx_size)` into exact, safe
-//! `llama-server` CLI flags, ANM-v9/v10/v11 environment variables, memory tier breakdown,
-//! and honest latency/quality disclosures grounded in Phase 14–19 empirical data.
+//! `llama-server` CLI flags, `ANM_PROFILE` + ANM-v13.1 (`DualGraph`, `SurgicalGate`,
+//! `Top1Miss<=2`, `HotSet`, `AutoQ2K+N3`, `BookendBoost`, `NoEvict>8`) environment variables,
+//! available-RAM-aware tiering, and honest Phase 14–21 empirical disclosures.
 
-use crate::gguf::{AttentionKind, GgufModelInfo, ModelKind};
+use crate::gguf::{AttentionKind, GgufModelInfo, ModelKind, RemoteGgufProbe};
 use crate::hardware::HardwareProfile;
+use crate::speculation::{plan_speculation, SpecMode, SpecPlan};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -60,6 +62,8 @@ pub struct ExecutionPlan {
     pub est_kld_budget: String,
     pub rationale: Vec<String>,
     pub warnings: Vec<String>,
+    #[serde(default)]
+    pub speculation: Option<SpecPlan>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -80,18 +84,38 @@ pub fn estimate_remote_gguf_fit(
     let size_gb = size_bytes as f64 / (1024.0 * 1024.0 * 1024.0);
     let fits_disk = hw.disk_free_gb > (size_gb + 2.0);
     let vram_budget = hw.gpu.vram_total_mib.saturating_sub(1400);
-    let ram_total = hw.ram_total_mib;
+    let eff_ram = hw
+        .ram_available_mib
+        .max((hw.ram_total_mib as f64 * 0.62) as u64)
+        .min(hw.ram_total_mib);
     let lower = file_name.to_lowercase();
     let likely_moe = lower.contains("a3b")
         || lower.contains("a10b")
+        || lower.contains("a17b")
         || lower.contains("a22b")
+        || lower.contains("a1b")
+        || lower.contains("a2b")
+        || lower.contains("a4b")
+        || lower.contains("a6b")
         || lower.contains("moe")
         || lower.contains("mixtral")
         || lower.contains("glm-4.7")
         || lower.contains("deepseek-v")
-        || lower.contains("30b")
-        || lower.contains("35b")
-        || lower.contains("122b");
+        || lower.contains("deepseek-r1")
+        || lower.contains("gpt-oss")
+        || lower.contains("llama-4")
+        || lower.contains("scout")
+        || lower.contains("maverick")
+        || lower.contains("qwen3-30b")
+        || lower.contains("qwen3-coder-30b")
+        || lower.contains("qwen3.5-35b")
+        || lower.contains("qwen3.5-122b")
+        || lower.contains("kimi")
+        || lower.contains("minimax")
+        || lower.contains("olmoe")
+        || lower.contains("jamba")
+        || lower.contains("arctic")
+        || lower.contains("dbrx");
 
     if !hw.gpu.detected || hw.gpu.vram_total_mib < 2048 {
         return RemoteFitEstimate {
@@ -113,36 +137,184 @@ pub fn estimate_remote_gguf_fit(
         };
     }
 
-    if size_mib <= (ram_total as f64 * 0.72) as u64 {
+    if size_mib <= (eff_ram as f64 * 0.82) as u64 {
         return RemoteFitEstimate {
             memory_tier: MemoryTier::RamToVramCache,
-            label: "RAM → Caché VRAM (ANM)".to_string(),
+            label: "RAM → Caché VRAM (ANM-v13.1)".to_string(),
             anm_recommended: likely_moe,
             fits_disk,
             notes: if likely_moe {
-                "Óptimo para ANM-v11 SpecGate v2: expertos en RAM + caché caliente en VRAM.".to_string()
+                "Óptimo para ANM-v13.1 Equilibrado (DualGraph + SurgicalGate + HotSet, 3.3×–3.9×).".to_string()
             } else {
                 "Excede VRAM; se dividirá parcialmente entre GPU y RAM.".to_string()
             },
         };
     }
 
-    if size_mib <= (ram_total as f64 * 0.94) as u64 {
+    if size_mib <= (hw.ram_total_mib as f64 * 0.94) as u64 {
         return RemoteFitEstimate {
             memory_tier: MemoryTier::TightRamToVram,
             label: "RAM Ajustada → VRAM".to_string(),
             anm_recommended: likely_moe,
             fits_disk,
-            notes: "Cerca del límite de RAM física; ANM usará -cram 0 y SpecGate para evitar thrashing.".to_string(),
+            notes: "Cerca del límite de RAM libre; ANM-v13.1 usará -cram 0, HotSet y SurgicalGate.".to_string(),
         };
     }
 
     RemoteFitEstimate {
         memory_tier: MemoryTier::ThreeTierNvmeOverflow,
-        label: "3 Niveles NVMe → RAM → VRAM".to_string(),
+        label: "3 Niveles NVMe · AutoQ2K+N3".to_string(),
         anm_recommended: likely_moe,
         fits_disk,
-        notes: "Supera VRAM y RAM física: requiere streaming desde NVMe; ANM SpecGate aporta 2×–3.1× sobre Stock.".to_string(),
+        notes: "Supera VRAM y RAM: ANM-v13.1 AutoQ2K+N3 aporta 5.2×–6.3× sobre Stock con 1 solo GGUF.".to_string(),
+    }
+}
+
+/// Computes an accurate remote hardware fit using verified binary GGUF header metadata.
+pub fn estimate_remote_fit_with_probe(
+    probe: &RemoteGgufProbe,
+    size_bytes: u64,
+    hw: &HardwareProfile,
+) -> RemoteFitEstimate {
+    let size_mib = size_bytes / (1024 * 1024);
+    let size_gb = size_bytes as f64 / (1024.0 * 1024.0 * 1024.0);
+    let fits_disk = hw.disk_free_gb > (size_gb + 2.0);
+    let vram_budget = hw.gpu.vram_total_mib.saturating_sub(1100);
+    let eff_ram = hw
+        .ram_available_mib
+        .max((hw.ram_total_mib as f64 * 0.62) as u64)
+        .min(hw.ram_total_mib);
+
+    if probe.is_auxiliary || matches!(probe.model_kind, ModelKind::Draft | ModelKind::LoraAdapter) {
+        return RemoteFitEstimate {
+            memory_tier: MemoryTier::CpuOnly,
+            label: "Auxiliar (no ejecutable solo)".to_string(),
+            anm_recommended: false,
+            fits_disk,
+            notes: format!(
+                "Archivo auxiliar detectado por cabecera ({}, {} capas): no es un modelo de chat autónomo.",
+                probe.architecture,
+                probe.block_count.unwrap_or(0)
+            ),
+        };
+    }
+
+    if !probe.supported_by_engine {
+        return RemoteFitEstimate {
+            memory_tier: MemoryTier::CpuOnly,
+            label: format!("Arch no soportada ({})", probe.architecture),
+            anm_recommended: false,
+            fits_disk,
+            notes: format!(
+                "La arquitectura '{}' no está compilada en este binario llama.cpp/ANM.",
+                probe.architecture
+            ),
+        };
+    }
+
+    if !hw.gpu.detected || hw.gpu.vram_total_mib < 2048 {
+        return RemoteFitEstimate {
+            memory_tier: MemoryTier::CpuOnly,
+            label: "Solo CPU".to_string(),
+            anm_recommended: false,
+            fits_disk,
+            notes: "Sin GPU NVIDIA dedicada; inferencia en RAM/CPU.".to_string(),
+        };
+    }
+
+    if probe.model_kind != ModelKind::Moe {
+        // Dense model: never suggest ANM MoE; check if it fits 100% VRAM with auto-ctx (4K-16K).
+        if size_mib + 750 <= vram_budget {
+            return RemoteFitEstimate {
+                memory_tier: MemoryTier::VramResident,
+                label: "Denso · 100% VRAM (CUDA)".to_string(),
+                anm_recommended: false,
+                fits_disk,
+                notes: format!(
+                    "Modelo denso ({}, {}L): cabe entero en VRAM ajustando contexto.",
+                    probe.architecture,
+                    probe.block_count.unwrap_or(0)
+                ),
+            };
+        }
+        return RemoteFitEstimate {
+            memory_tier: MemoryTier::TightRamToVram,
+            label: "Denso · Parcial RAM (lento)".to_string(),
+            anm_recommended: false,
+            fits_disk,
+            notes: format!(
+                "Modelo denso ({:.1} GB) supera VRAM libre: parte irá a RAM/CPU (~4–12 tok/s). ANM solo acelera MoE.",
+                size_gb
+            ),
+        };
+    }
+
+    let exp_desc = match (probe.expert_count, probe.expert_used_count) {
+        (Some(e), Some(k)) => format!("{e}E Top-{k}"),
+        (Some(e), None) => format!("{e}E"),
+        _ => "MoE".to_string(),
+    };
+
+    if size_mib + 700 <= vram_budget {
+        return RemoteFitEstimate {
+            memory_tier: MemoryTier::VramResident,
+            label: format!("MoE {exp_desc} · 100% VRAM"),
+            anm_recommended: false,
+            fits_disk,
+            notes: format!("Cabe entero en VRAM ({}); ejecutará Top-K exacto a velocidad nativa.", probe.architecture),
+        };
+    }
+
+    if size_mib <= (eff_ram as f64 * 0.85) as u64 {
+        return RemoteFitEstimate {
+            memory_tier: MemoryTier::RamToVramCache,
+            label: format!("MoE {exp_desc} · ANM-v13.1 RAM→VRAM"),
+            anm_recommended: true,
+            fits_disk,
+            notes: format!(
+                "Verificado {} ({exp_desc}): óptimo para ANM-v13.1 Equilibrado (DualGraph + SurgicalGate + HotSet).",
+                probe.architecture
+            ),
+        };
+    }
+
+    if size_mib <= (hw.ram_total_mib as f64 * 0.94) as u64 {
+        return RemoteFitEstimate {
+            memory_tier: MemoryTier::TightRamToVram,
+            label: format!("MoE {exp_desc} · RAM Ajustada"),
+            anm_recommended: true,
+            fits_disk,
+            notes: format!(
+                "Verificado {} ({exp_desc}): cabe en RAM ajustada con -cram 0 + HotSet + SurgicalGate.",
+                probe.architecture
+            ),
+        };
+    }
+
+    let ram_gb = hw.ram_total_mib as f64 / 1024.0;
+    if size_gb > ram_gb * 3.5 {
+        return RemoteFitEstimate {
+            memory_tier: MemoryTier::ThreeTierNvmeOverflow,
+            label: format!("MoE {exp_desc} · Excede NVMe práctico ({size_gb:.0} GB)"),
+            anm_recommended: false,
+            fits_disk,
+            notes: format!(
+                "Demasiado grande para {:.0} GB RAM + {:.1} GiB VRAM: streaming NVMe extremo (<3 tok/s).",
+                ram_gb,
+                hw.gpu.vram_total_mib as f64 / 1024.0
+            ),
+        };
+    }
+
+    RemoteFitEstimate {
+        memory_tier: MemoryTier::ThreeTierNvmeOverflow,
+        label: format!("MoE {exp_desc} · NVMe AutoQ2K+N3"),
+        anm_recommended: true,
+        fits_disk,
+        notes: format!(
+            "Verificado {} ({exp_desc}): supera RAM; ANM-v13.1 AutoQ2K+N3 acelera el streaming NVMe.",
+            probe.architecture
+        ),
     }
 }
 
@@ -152,24 +324,114 @@ pub fn build_execution_plan(
     mode: FidelityMode,
     requested_ctx: Option<u32>,
 ) -> ExecutionPlan {
+    build_execution_plan_with_models(model, hw, mode, requested_ctx, &[], None)
+}
+
+pub fn build_execution_plan_with_models(
+    model: &GgufModelInfo,
+    hw: &HardwareProfile,
+    mode: FidelityMode,
+    requested_ctx: Option<u32>,
+    local_models: &[GgufModelInfo],
+    dflash2: Option<&GgufModelInfo>,
+) -> ExecutionPlan {
     let mut env_vars = BTreeMap::new();
     let mut rationale = Vec::new();
     let mut warnings = Vec::new();
 
+    // Auto-detect an optional local DFlash2 drafter if caller didn't pass one explicitly
+    let auto_dflash2 = dflash2.or_else(|| {
+        let wanted = std::env::var("ANM_DFLASH2_MODEL").ok();
+        local_models.iter().find(|c| {
+            let is_df = c.architecture.eq_ignore_ascii_case("dflash")
+                || c.file_name.to_ascii_lowercase().contains("dflash");
+            if !is_df {
+                return false;
+            }
+            if let Some(ref w) = wanted {
+                c.path.eq_ignore_ascii_case(w) || c.file_name.eq_ignore_ascii_case(w)
+            } else {
+                true
+            }
+        })
+    });
+    let spec_plan = plan_speculation(model, local_models, auto_dflash2);
+
     let model_mib = model.file_size_bytes / (1024 * 1024);
-    let max_ctx = model.context_length.unwrap_or(32768).min(65536);
+    let max_ctx = model.context_length.unwrap_or(32768).min(1_048_576);
+    let total_vram = hw.gpu.vram_total_mib;
+    let tight_vram_8g = hw.gpu.detected && total_vram <= 9000;
+    let arch_lower_early = model.architecture.to_ascii_lowercase();
+    let pagekv_eligible = hw.gpu.detected
+        && hw.ram_total_mib >= 12288
+        && model.attention_kind != AttentionKind::MlaCompressed
+        && !arch_lower_early.contains("deepseek")
+        && !arch_lower_early.contains("loop");
+    let dense_vram_cap = if hw.gpu.detected {
+        let total_cap = total_vram.saturating_sub(420);
+        if hw.gpu.vram_free_mib > 2048 {
+            total_cap.min(hw.gpu.vram_free_mib.saturating_add(320))
+        } else {
+            total_cap
+        }
+    } else {
+        0
+    };
+    let native_1m_dense_pagekv = model.model_kind == ModelKind::Dense
+        && pagekv_eligible
+        && max_ctx >= 1_048_576
+        && model_mib + 350 <= dense_vram_cap;
     let default_ctx = match (&model.model_kind, &model.attention_kind) {
-        (ModelKind::Moe, AttentionKind::HybridLinear) => 32768,
-        (ModelKind::Moe, _) if model_mib > 14_000 => 16384,
+        (ModelKind::Dense, _) if native_1m_dense_pagekv => 1_048_576,
+        (ModelKind::Moe, AttentionKind::HybridLinear) => 16384,
+        (ModelKind::Moe, AttentionKind::StandardGqa) if tight_vram_8g => 8192,
         (ModelKind::Moe, _) => 16384,
+        (ModelKind::Dense, _) if tight_vram_8g && model_mib >= 5500 => 4096,
         _ => 16384,
     };
-    let ctx_size = requested_ctx
+    let ctx_size_initial = requested_ctx
         .unwrap_or(default_ctx)
         .clamp(2048, max_ctx.max(2048));
+    let mut ctx_size = ctx_size_initial;
 
-    let kv_mib = ((ctx_size as f64 / 1024.0) * model.estimated_kv_mib_per_1k_q4).ceil() as u64;
-    let total_vram = hw.gpu.vram_total_mib;
+    // Universal safe KV quantization: NEVER apply q4_0 to Keys (corrupts Qwen2.5/Llama/outlier K-heads).
+    // DeepSeek-V4 / V4.1 also requires type_k == type_v (llama-context.cpp:5442).
+    let force_equal_kv = arch_lower_early == "deepseek4" || arch_lower_early == "deepseek41";
+    let use_q8_q4_kv = !force_equal_kv
+        && model.model_kind == ModelKind::Moe
+        && model.attention_kind == AttentionKind::StandardGqa
+        && tight_vram_8g;
+    let cache_type_k = "q8_0".to_string();
+    let cache_type_v = if use_q8_q4_kv { "q4_0".to_string() } else { "q8_0".to_string() };
+    let kv_quant_scale = if use_q8_q4_kv { 1.45 } else { 1.89 };
+    let calc_kv_mib = |ctx: u32| -> u64 {
+        ((ctx as f64 / 1024.0) * model.estimated_kv_mib_per_1k_q4 * kv_quant_scale).ceil() as u64
+    };
+    let mut kv_mib = calc_kv_mib(ctx_size);
+
+    // ANM-PageKV v2: demand-paged zero-touch Host-RAM full KV + multi-threaded AVX2 exact page routing -> GPU FlashAttention.
+    // Activates whenever full KV exceeds VRAM (or ctx > 32K) while weights fit in GPU or MoE cache.
+    let pagekv_budget: u32 = match mode {
+        FidelityMode::Fast | FidelityMode::Turbo => 2048,
+        _ => 4096,
+    };
+    let pagekv_recent: u32 = if pagekv_budget <= 2048 { 512 } else { 1024 };
+    let use_pagekv = pagekv_eligible
+        && ctx_size > pagekv_budget
+        && ((model.model_kind == ModelKind::Dense
+            && model_mib + 350 <= dense_vram_cap
+            && (ctx_size >= 65536 || model_mib + kv_mib + 300 > dense_vram_cap))
+            || (model.model_kind == ModelKind::Moe && ctx_size > 32768));
+    let full_host_kv_mib = kv_mib;
+    if use_pagekv {
+        // Only SWA KV + active gathered PageKV budget (<=4096 tok) consume VRAM; full KV lives demand-paged in RAM.
+        kv_mib = calc_kv_mib(pagekv_budget).max(48);
+        env_vars.insert("ANM_PAGEKV".into(), "1".into());
+        env_vars.insert("ANM_PAGEKV_BUDGET".into(), pagekv_budget.to_string());
+        env_vars.insert("ANM_PAGEKV_PAGE".into(), "32".into());
+        env_vars.insert("ANM_PAGEKV_SINKS".into(), "256".into());
+        env_vars.insert("ANM_PAGEKV_RECENT".into(), pagekv_recent.to_string());
+    }
     // Use total VRAM minus realistic OS desktop reserve (1100 MiB) for planning stability,
     // while clamping against live free VRAM if a heavy app is open.
     let usable_vram = if hw.gpu.detected {
@@ -182,6 +444,12 @@ pub fn build_execution_plan(
     } else {
         0
     };
+    if !model.supported_by_engine {
+        warnings.push(format!(
+            "La arquitectura '{}' no está compilada en este motor llama.cpp/ANM y fallará al cargarse.",
+            model.architecture
+        ));
+    }
     if hw.gpu.detected && hw.gpu.vram_used_mib >= 1800 {
         warnings.push(format!(
             "Otra app o juego usa actualmente {:.1} GiB de VRAM ({:.1} GiB libres): el caché se ajusta para evitar OOM y crecerá automáticamente cuando liberes la GPU.",
@@ -190,11 +458,60 @@ pub fn build_execution_plan(
         ));
     }
 
+    // Smart Dense auto-ctx step-down: fit 6.0–6.8 GB dense models 100% in 8 GB VRAM (25–55 tok/s)
+    // before spilling layers to slow DDR4 RAM (~3–8 tok/s) when ANM-PageKV is not active.
+    let mut dense_ctx_auto_fitted = false;
+    if !use_pagekv
+        && model.model_kind == ModelKind::Dense
+        && hw.gpu.detected
+        && requested_ctx.is_none()
+        && dense_vram_cap >= 2048
+        && model_mib + kv_mib + 300 > dense_vram_cap
+    {
+        for cand_ctx in [8192u32, 4096u32, 2048u32] {
+            if cand_ctx < ctx_size {
+                let cand_kv = calc_kv_mib(cand_ctx);
+                if model_mib + cand_kv + 300 <= dense_vram_cap {
+                    ctx_size = cand_ctx;
+                    kv_mib = cand_kv;
+                    dense_ctx_auto_fitted = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    // Use blended available RAM (protects against optimistic plans when browser/apps occupy RAM)
+    let eff_ram_mib = hw
+        .ram_available_mib
+        .max((hw.ram_total_mib as f64 * 0.62) as u64)
+        .min(hw.ram_total_mib);
+
+    let fits_all_vram = if model.model_kind == ModelKind::Dense {
+        model_mib + kv_mib + 300 <= dense_vram_cap
+    } else {
+        model_mib + kv_mib + 420 <= usable_vram
+    };
+
     let (memory_tier, memory_tier_label) = if !hw.gpu.detected || total_vram < 2048 {
         (MemoryTier::CpuOnly, "Solo CPU / RAM".to_string())
-    } else if model_mib + kv_mib + 500 <= usable_vram {
-        (MemoryTier::VramResident, "100% Residente en VRAM".to_string())
-    } else if model_mib <= (hw.ram_total_mib as f64 * 0.72) as u64 {
+    } else if fits_all_vram {
+        (
+            MemoryTier::VramResident,
+            if use_pagekv {
+                let ctx_lbl = if ctx_size >= 1_048_576 {
+                    "1M".to_string()
+                } else {
+                    format!("{}K", ctx_size / 1024)
+                };
+                format!("100% Pesos VRAM · KV {ctx_lbl} ANM-PageKV")
+            } else if dense_ctx_auto_fitted {
+                format!("100% Residente en VRAM (ctx {ctx_size})")
+            } else {
+                "100% Residente en VRAM".to_string()
+            },
+        )
+    } else if model_mib <= (eff_ram_mib as f64 * 0.95) as u64 && model_mib <= (hw.ram_total_mib as f64 * 0.78) as u64 {
         (MemoryTier::RamToVramCache, "2 Niveles: RAM → Caché VRAM".to_string())
     } else if model_mib <= (hw.ram_total_mib as f64 * 0.94) as u64 {
         (MemoryTier::TightRamToVram, "2 Niveles (RAM Ajustada → VRAM)".to_string())
@@ -202,10 +519,21 @@ pub fn build_execution_plan(
         (MemoryTier::ThreeTierNvmeOverflow, "3 Niveles: NVMe → RAM → VRAM".to_string())
     };
 
-    let cache_type_k = "q4_0".to_string();
-    let cache_type_v = "q4_0".to_string();
-    let batch_size: u32 = if memory_tier == MemoryTier::ThreeTierNvmeOverflow { 1024 } else { 1024 };
-    let ubatch_size: u32 = if model.attention_kind == AttentionKind::HybridLinear { 1024 } else { 512 };
+    let tight_dense_8g = tight_vram_8g && model.model_kind == ModelKind::Dense && model_mib >= 5000;
+    let batch_size: u32 = if tight_dense_8g {
+        256
+    } else if tight_vram_8g && model.model_kind == ModelKind::Moe {
+        512
+    } else {
+        1024
+    };
+    let ubatch_size: u32 = if model.attention_kind == AttentionKind::HybridLinear && !tight_dense_8g {
+        512
+    } else if tight_vram_8g && (model.model_kind == ModelKind::Moe || tight_dense_8g) {
+        256
+    } else {
+        512
+    };
 
     // Non-MoE models: NEVER blindly force MoE flags
     if model.model_kind != ModelKind::Moe {
@@ -216,26 +544,58 @@ pub fn build_execution_plan(
         } else {
             let layers = model.block_count.unwrap_or(32);
             let per_layer = (model_mib / (layers as u64).max(1)).max(1);
-            let fit = usable_vram.saturating_sub(kv_mib + 600) / per_layer;
+            let fit = dense_vram_cap.saturating_sub(kv_mib + 350) / per_layer;
             (fit as u32).min(layers)
         };
 
         let strategy_name = match model.model_kind {
+            ModelKind::Dense if use_pagekv => {
+                let ctx_lbl = if ctx_size >= 1_048_576 {
+                    "1M".to_string()
+                } else {
+                    format!("{}K", ctx_size / 1024)
+                };
+                format!("ANM-PageKV v2 · Contexto {ctx_lbl} (AVX2 Exact)")
+            }
             ModelKind::Dense => "Runtime Nativo Denso (CUDA Full/Split)".to_string(),
             ModelKind::Draft => "Modelo Borrador (no autónomo)".to_string(),
             ModelKind::LoraAdapter => "Adaptador LoRA (requiere modelo base)".to_string(),
             _ => "Runtime Estándar Compatible".to_string(),
         };
 
-        rationale.push(format!(
-            "Detectado {} ({:.2} GB, {}). ANM MoE se desactiva automáticamente para no interferir.",
-            model.architecture, model.file_size_gb, model.quant_label
-        ));
+        if use_pagekv {
+            rationale.push(format!(
+                "ANM-PageKV v2 activo ({} · {:.2} GB, {}): pesos 100% en VRAM (ngl=99) y KV completo de {} tokens (~{:.2} GiB virtual bajo demanda en RAM) con enrutamiento exacto AVX2 (presupuesto activo {} tok → GPU FlashAttention).",
+                model.architecture,
+                model.file_size_gb,
+                model.quant_label,
+                ctx_size,
+                full_host_kv_mib as f64 / 1024.0,
+                pagekv_budget
+            ));
+        } else {
+            rationale.push(format!(
+                "Detectado {} ({:.2} GB, {}). ANM MoE se desactiva automáticamente para no interferir.",
+                model.architecture, model.file_size_gb, model.quant_label
+            ));
+        }
+        if dense_ctx_auto_fitted {
+            rationale.push(format!(
+                "Contexto ajustado automáticamente a {ctx_size} para mantener el modelo denso 100% en VRAM (ngl=99) y evitar derrame lento a RAM."
+            ));
+        } else if !use_pagekv && model.model_kind == ModelKind::Dense && memory_tier != MemoryTier::VramResident && hw.gpu.detected {
+            warnings.push(format!(
+                "Este modelo denso ({:.2} GB) excede tu VRAM libre: descargará capas a RAM/CPU (~4–12 tok/s). ANM solo acelera modelos MoE.",
+                model.file_size_gb
+            ));
+        }
         if model.model_kind == ModelKind::LoraAdapter || model.model_kind == ModelKind::Draft {
-            warnings.push("Este archivo es un auxiliar (LoRA/Draft), no un modelo principal de chat.".to_string());
+            warnings.push("Este archivo es un auxiliar (MTP/DSpark/LoRA/Draft), no un modelo principal de chat.".to_string());
         }
 
-        let cli_args_preview = vec![
+        // Do not impose a hardcoded server-side --reasoning-budget cap; per-request ThinkingMode
+        // (Auto / Off / Low / Medium / High / Xhigh) puts full reasoning control in the user's hands.
+        let mut cli_args_preview = vec![
             "-ngl".into(),
             ngl.to_string(),
             "-c".into(),
@@ -253,6 +613,21 @@ pub fn build_execution_plan(
             "-t".into(),
             hw.recommended_threads.to_string(),
         ];
+        if use_pagekv {
+            cli_args_preview.push("-np".into());
+            cli_args_preview.push("1".into());
+            cli_args_preview.push("--no-warmup".into());
+        }
+        // Attach exact universal speculation (MTP / DFlash2 / matched-vocab drafter / gated SuffixSpec n-gram)
+        if spec_plan.mode != SpecMode::Off {
+            for arg in &spec_plan.cli_args {
+                cli_args_preview.push(arg.clone());
+            }
+            for (k, v) in &spec_plan.env_vars {
+                env_vars.insert(k.clone(), v.clone());
+            }
+            rationale.push(spec_plan.rationale.clone());
+        }
 
         return ExecutionPlan {
             model_id: model.id.clone(),
@@ -261,7 +636,7 @@ pub fn build_execution_plan(
             strategy_name,
             memory_tier,
             memory_tier_label,
-            anm_active: false,
+            anm_active: use_pagekv,
             ctx_size,
             batch_size,
             ubatch_size,
@@ -276,9 +651,14 @@ pub fn build_execution_plan(
             cli_args_preview,
             est_vram_usage_mib: (model_mib + kv_mib + 400).min(total_vram),
             est_kv_mib: kv_mib,
-            est_kld_budget: "0.000 nats (exacto)".to_string(),
+            est_kld_budget: if use_pagekv {
+                format!("Exacto ≤{pagekv_budget} tok · AVX2 Softmax-Mass >{pagekv_budget}")
+            } else {
+                "0.000 nats (exacto)".to_string()
+            },
             rationale,
             warnings,
+            speculation: Some(spec_plan),
         };
     }
 
@@ -291,8 +671,10 @@ pub fn build_execution_plan(
     };
     let ub_reserve_mib = ((ubatch_size.saturating_sub(256)) / 4) as u64;
     let moe_cache_mib = if cpu_moe {
-        let computed = usable_vram.saturating_sub(nonexpert_reserve_mib + kv_mib + ub_reserve_mib + 650);
-        Some(computed.clamp(1600, total_vram.saturating_sub(2400).max(1600)))
+        let computed = usable_vram.saturating_sub(nonexpert_reserve_mib + kv_mib + ub_reserve_mib + 850);
+        // Keep >= 3.7 GiB total VRAM headroom for OS DWM + non-expert layers + KV + CUDA compute buffers (prevents WDDM spill on 8 GB GPUs)
+        let wddm_safe_cap = total_vram.saturating_sub(3750).max(1600);
+        Some(computed.clamp(1600, wddm_safe_cap))
     } else {
         None
     };
@@ -306,106 +688,137 @@ pub fn build_execution_plan(
     }
 
     let is_mla = model.attention_kind == AttentionKind::MlaCompressed;
-    let is_nvme_or_tight = matches!(
-        memory_tier,
-        MemoryTier::ThreeTierNvmeOverflow | MemoryTier::TightRamToVram
-    );
+    let arch_lower = model.architecture.to_lowercase();
+    let quant_upper = model.quant_label.to_uppercase();
+    let is_fragile_moe = model.estimated_bpw < 2.15
+        || arch_lower.contains("loop")
+        || quant_upper.starts_with("IQ1")
+        || quant_upper.starts_with("TQ1");
     let can_auto_shadow = memory_tier == MemoryTier::ThreeTierNvmeOverflow
-        && model.estimated_bpw >= 3.5
+        && model.estimated_bpw >= 3.2
         && hw.disk_free_gb > (model.file_size_gb * 0.65 + 4.0);
+    let cache_mib_val = moe_cache_mib.unwrap_or(4400);
+    let shadow_vram_balanced = ((cache_mib_val * 35) / 100).clamp(600, 1800);
+    let shadow_vram_fast = ((cache_mib_val * 45) / 100).clamp(600, 2200);
+
+    // Scale router-mass & Top-1 tolerance cleanly with Top-K (Mixtral Top-2, GPT-OSS/GLM/LFM2 Top-4, Qwen/DS Top-6/8)
+    let k_used = model.expert_used_count.unwrap_or(8).max(1);
+    let (sg_avg, sg_layer, sg_t1miss, surg_bal, surg_fast) = if k_used <= 2 {
+        ("0.92", "0.50", "0", "0.90", "0.85")
+    } else if k_used <= 4 {
+        ("0.88", "0.45", "1", "0.85", "0.80")
+    } else {
+        ("0.85", "0.35", "2", if can_auto_shadow { "0.75" } else { "0.80" }, "0.75")
+    };
+
+    // Universal ANM-v13.1 cross-session HotSet + prefill cache protection on every cached MoE
+    if cpu_moe {
+        env_vars.insert("ANM_HOTSET".into(), "1".into());
+        env_vars.insert("ANM_CACHE_NO_EVICT_BATCH_GT".into(), "8".into());
+    }
 
     let (strategy_name, est_kld_budget, anm_active) = if !cpu_moe {
         rationale.push("El modelo MoE cabe completamente en VRAM; se ejecuta Top-K exacto sin offloading.".into());
         ("VRAM Residente Exacto (Top-K)".to_string(), "0.000 nats".to_string(), false)
+    } else if is_fragile_moe && mode != FidelityMode::Precision {
+        env_vars.insert("ANM_PROFILE".into(), "exact".into());
+        warnings.push(format!(
+            "Cuantización ultra-baja o arquitectura en bucle detectada ({}, {:.2} bpw): ANM-v13.1 fija Top-K exacto + HotSet automáticamente para evitar colapso.",
+            model.quant_label, model.estimated_bpw
+        ));
+        rationale.push("ANM-v13.1 Exact Safe: Top-K exacto sin SpecGate + N1 HotSet persistente (0% pérdida de fidelidad).".into());
+        ("ANM-v13.1 Exact Safe (Auto-Protegido)".to_string(), "0.000 nats (exacto)".to_string(), true)
     } else {
         match mode {
             FidelityMode::Precision => {
+                env_vars.insert("ANM_PROFILE".into(), "exact".into());
                 if can_auto_shadow {
-                    env_vars.insert("ANM_SHADOW_AUTO".into(), "q2_k".into());
-                    env_vars.insert("ANM_SHADOW_VRAM_MIB".into(), "600".into());
+                    env_vars.insert("ANM_SHADOW_AUTO".into(), "1".into());
+                    env_vars.insert("ANM_SHADOW_VRAM_MIB".into(), shadow_vram_balanced.to_string());
                     env_vars.insert("ANM_SHADOW_PROMOTE".into(), "6".into());
+                    env_vars.insert("ANM_SHADOW_PROMOTE_W".into(), "0.30".into());
                     rationale.push(
-                        "Modo Precisión + ANM-v12 ColdShadow (Teoría 2): Top-K exacto en expertos calientes (Q4/Q6 VRAM) + sombra Q2_K en RAM (0 lecturas NVMe en cola fría, promoción automática tras 6 hits).".into(),
+                        "ANM-v13.1 Precisión + AutoQ2K+N3: Top-K exacto con sombra Q2_K pineada en RAM y promoción ponderada por router (KLD 0.061, -35.7% mejor que IQ2_M).".into(),
                     );
-                    ("ANM-v12 Exact Top-K + ColdShadow (0 NVMe)".to_string(), "~0.023 nats vs Q4 (Top-1 91.6%)".to_string(), true)
+                    ("ANM-v13.1 Exact Top-K + AutoQ2K+N3".to_string(), "~0.061 nats vs Q4 (Top-1 88.6%)".to_string(), true)
                 } else {
-                    rationale.push("Modo Precisión: Top-K exacto (0% aproximación). Línea base 95/100 en HumanEval.".into());
-                    rationale.push("Usa ClassLRU corregido y caché en VRAM sin omitir expertos fríos.".into());
-                    ("ANM Exact Top-K (ClassLRU Fix)".to_string(), "0.000 nats (exacto)".to_string(), true)
+                    rationale.push("ANM-v13.1 Precisión: Top-K exacto (0% aproximación) + N1 HotSet (arranque sin frío) + NoEvict>8.".into());
+                    ("ANM-v13.1 Exact Top-K + HotSet".to_string(), "0.000 nats (exacto)".to_string(), true)
                 }
             }
             FidelityMode::Balanced => {
-                // Phase 20 Theory 1: Persistent Dual-Graph + SurgicalGate (universal across ALL MoE architectures!)
+                env_vars.insert("ANM_PROFILE".into(), "balanced".into());
                 env_vars.insert("ANM_SPECGATE_CONF".into(), "0.80".into());
-                env_vars.insert("ANM_SPECGATE_MIN_AVG_MASS".into(), "0.85".into());
-                env_vars.insert("ANM_SPECGATE_MIN_LAYER_MASS".into(), "0.35".into());
+                env_vars.insert("ANM_SPECGATE_MIN_AVG_MASS".into(), sg_avg.into());
+                env_vars.insert("ANM_SPECGATE_MIN_LAYER_MASS".into(), sg_layer.into());
+                env_vars.insert("ANM_SPECGATE_MAX_TOP1_MISS".into(), sg_t1miss.into());
                 env_vars.insert("ANM_SPECGATE_MAX_STREAK".into(), "16".into());
                 env_vars.insert("ANM_DUAL_GRAPH".into(), "1".into());
-                env_vars.insert("ANM_SURGICAL_TAU".into(), "0.80".into());
+                env_vars.insert("ANM_SURGICAL_TAU".into(), surg_bal.into());
                 env_vars.insert("ANM_SURGICAL_TOP1".into(), "1".into());
                 env_vars.insert("ANM_SURGICAL_ON_CONF".into(), "0".into());
+                env_vars.insert("ANM_SURGICAL_BOOKEND_BOOST".into(), "0.10".into());
                 if can_auto_shadow {
-                    env_vars.insert("ANM_SHADOW_AUTO".into(), "q2_k".into());
-                    env_vars.insert("ANM_SHADOW_VRAM_MIB".into(), "600".into());
+                    env_vars.insert("ANM_SHADOW_AUTO".into(), "1".into());
+                    env_vars.insert("ANM_SHADOW_VRAM_MIB".into(), shadow_vram_balanced.to_string());
                     env_vars.insert("ANM_SHADOW_PROMOTE".into(), "6".into());
+                    env_vars.insert("ANM_SHADOW_PROMOTE_W".into(), "0.30".into());
                 }
-                rationale.push(
-                    "Modo Equilibrado (ANM-v12 Teoría 1 Universal): Dual-Graph persistente (99.8% reuse, 0 reconstrucción) + SurgicalGate 0.80 (repara solo capas con especialistas fríos).".into(),
-                );
-                rationale.push(
-                    "Protege el working-set caliente en VRAM: +22% a +32% sobre SpecGate v2 con MENOR KLD (0.012–0.018 nats) y Top-1 ≥95.5% en cualquier MoE.".into(),
-                );
+                rationale.push(format!(
+                    "ANM-v13.1 Equilibrado (Top-{k_used} escalado): DualGraph + SurgicalGate {surg_bal} + Top1Miss≤{sg_t1miss} + H6 Bookend + N1 HotSet."
+                ));
                 if can_auto_shadow {
                     rationale.push(
-                        "Teoría 2 (ColdShadow Q2_K auto-generado) activo: elimina lecturas NVMe de cola fría y promociona expertos calientes a precisión completa.".into(),
+                        "AutoQ2K+N3 + staging pineado CUDA_Host activo para streaming NVMe con 1 solo archivo GGUF.".into(),
                     );
                 }
                 if is_mla {
                     rationale.push(
-                        "Arquitectura MLA detectada: SurgicalGate repara solo capas frías sin ColdSkip destructivo (KLD -19% y +27% tok/s en GLM-4.7-Flash).".into(),
+                        "Arquitectura MLA detectada: reuso de grafo activo y compresión de KV latente.".into(),
                     );
                 }
                 (
                     if can_auto_shadow {
-                        "ANM-v12 Dual-Graph + SurgicalGate + ColdShadow".to_string()
+                        "ANM-v13.1 Equilibrado · AutoQ2K+N3 + HotSet".to_string()
                     } else {
-                        "ANM-v12 Dual-Graph + SurgicalGate 0.80".to_string()
+                        format!("ANM-v13.1 Equilibrado · Top-{k_used} Dual+Surg")
                     },
-                    "~0.012–0.023 nats (Top-1 95.5–96.7%)".to_string(),
+                    "94% HE-100 (Qwen30B) · adaptativo por Top-K".to_string(),
                     true,
                 )
             }
             FidelityMode::Fast => {
+                env_vars.insert("ANM_PROFILE".into(), "fast".into());
                 env_vars.insert("ANM_SPECGATE_CONF".into(), "0.80".into());
-                env_vars.insert("ANM_SPECGATE_MIN_AVG_MASS".into(), "0.85".into());
-                env_vars.insert("ANM_SPECGATE_MIN_LAYER_MASS".into(), "0.35".into());
+                env_vars.insert("ANM_SPECGATE_MIN_AVG_MASS".into(), sg_avg.into());
+                env_vars.insert("ANM_SPECGATE_MIN_LAYER_MASS".into(), sg_layer.into());
                 env_vars.insert("ANM_SPECGATE_MAX_STREAK".into(), "16".into());
                 env_vars.insert("ANM_DUAL_GRAPH".into(), "1".into());
-                env_vars.insert("ANM_SURGICAL_TAU".into(), "0.75".into());
+                env_vars.insert("ANM_SURGICAL_TAU".into(), surg_fast.into());
                 env_vars.insert("ANM_SURGICAL_TOP1".into(), "1".into());
-                env_vars.insert("ANM_SURGICAL_ON_CONF".into(), "1".into());
+                env_vars.insert("ANM_SURGICAL_ON_CONF".into(), "0".into());
+                env_vars.insert("ANM_SURGICAL_BOOKEND_BOOST".into(), "0.10".into());
                 if can_auto_shadow {
-                    env_vars.insert("ANM_SHADOW_AUTO".into(), "q2_k".into());
-                    env_vars.insert("ANM_SHADOW_VRAM_MIB".into(), "600".into());
+                    env_vars.insert("ANM_SHADOW_AUTO".into(), "1".into());
+                    env_vars.insert("ANM_SHADOW_VRAM_MIB".into(), shadow_vram_fast.to_string());
                     env_vars.insert("ANM_SHADOW_PROMOTE".into(), "6".into());
-                } else if is_nvme_or_tight && !is_mla {
-                    env_vars.insert("ANM_COLD_MIN_W".into(), "0.10".into());
+                    env_vars.insert("ANM_SHADOW_PROMOTE_W".into(), "0.30".into());
                 }
-                rationale.push(
-                    "Modo Rápido (ANM-v12 Teoría 1 Agresivo): Dual-Graph + SurgicalGate 0.75 en fallbacks de masa y confianza (evita 65%–78% de capas PCIe/NVMe, +35% a +43% tok/s con Top-1 96.5%–97.1%).".into(),
-                );
+                rationale.push(format!(
+                    "ANM-v13.1 Rápido (Top-{k_used} escalado): DualGraph + SurgicalGate {surg_fast} + H6 Bookend + N1 HotSet."
+                ));
                 if can_auto_shadow {
                     rationale.push(
-                        "Teoría 2 ColdShadow Q2_K activo: evita el cuello de botella NVMe (2.4×–2.8× sobre Stock Q4_K_M con 1 solo archivo GGUF).".into(),
+                        "AutoQ2K+N3 con banco Shadow VRAM ampliado (45% caché) para máxima velocidad sobre NVMe.".into(),
                     );
                 }
                 (
                     if can_auto_shadow {
-                        "ANM-v12 Fast Surgical 0.75 + ColdShadow".to_string()
+                        "ANM-v13.1 Rápido · AutoQ2K+N3 Max".to_string()
                     } else {
-                        "ANM-v12 Dual-Graph + SurgicalGate 0.75".to_string()
+                        format!("ANM-v13.1 Rápido · Dual+Surg {surg_fast}")
                     },
-                    "~0.012–0.025 nats (Top-1 96.5–97.1%)".to_string(),
+                    "91% HE-100 (Qwen30B) · adaptativo por Top-K".to_string(),
                     true,
                 )
             }
@@ -414,13 +827,13 @@ pub fn build_execution_plan(
                 env_vars.insert("ANM_SPECGATE_MAX_STREAK".into(), "16".into());
                 env_vars.insert("ANM_DUAL_GRAPH".into(), "1".into());
                 rationale.push(
-                    "Modo Turbo: ANM-v12 Dual-Graph + SpecGate v1 puro (solo compuerta de probabilidad; máxima velocidad de borrador).".into(),
+                    "Modo Turbo: ANM-v13.1 DualGraph + SpecGate v1 puro + HotSet (máxima velocidad de borrador para prosa).".into(),
                 );
                 warnings.push(
-                    "Modo borrador rápido: mayor probabilidad de errores de sintaxis en delimitadores anidados (77% vs 91% en HumanEval).".into(),
+                    "Modo borrador rápido: mayor probabilidad de errores de sintaxis en código estricto (77% vs 94% en Equilibrado).".into(),
                 );
                 (
-                    "ANM-v12 Dual-Graph Turbo (Logit-Only)".to_string(),
+                    "ANM-v13.1 DualGraph Turbo (Borrador)".to_string(),
                     "~0.037–0.065 nats (riesgo sintaxis)".to_string(),
                     true,
                 )
@@ -459,6 +872,11 @@ pub fn build_execution_plan(
         "-cram".into(),
         cache_ram_mib.to_string(),
     ];
+    if use_pagekv {
+        cli_args_preview.push("-np".into());
+        cli_args_preview.push("1".into());
+        cli_args_preview.push("--no-warmup".into());
+    }
     if cpu_moe {
         cli_args_preview.push("--cpu-moe".into());
         if let Some(cm) = moe_cache_mib {
@@ -466,6 +884,32 @@ pub fn build_execution_plan(
             cli_args_preview.push(cm.to_string());
         }
     }
+
+    // Only attach batch speculative decoding on MoE when VRAM-resident or using native MTP
+    // (avoids interacting with 1-token DualGraph/SpecGate or multiplying cold-expert NVMe misses).
+    let allow_moe_spec = !cpu_moe || spec_plan.mode == SpecMode::Mtp;
+    let effective_spec = if allow_moe_spec && spec_plan.mode != SpecMode::Off {
+        for arg in &spec_plan.cli_args {
+            cli_args_preview.push(arg.clone());
+        }
+        for (k, v) in &spec_plan.env_vars {
+            env_vars.insert(k.clone(), v.clone());
+        }
+        rationale.push(spec_plan.rationale.clone());
+        spec_plan
+    } else if spec_plan.mode != SpecMode::Off {
+        SpecPlan {
+            mode: SpecMode::Off,
+            family: spec_plan.family,
+            cli_args: Vec::new(),
+            env_vars: BTreeMap::new(),
+            drafter_path: None,
+            suggestion: spec_plan.suggestion,
+            rationale: "Especulación en lote pausada en modo MoE offloaded con DualGraph/SpecGate para evitar misses extra en PCIe/NVMe.".into(),
+        }
+    } else {
+        spec_plan
+    };
 
     let est_vram_usage_mib = if cpu_moe {
         (nonexpert_reserve_mib + kv_mib + moe_cache_mib.unwrap_or(0) + ub_reserve_mib).min(total_vram)
@@ -498,6 +942,7 @@ pub fn build_execution_plan(
         est_kld_budget,
         rationale,
         warnings,
+        speculation: Some(effective_spec),
     }
 }
 
@@ -561,8 +1006,14 @@ mod tests {
             size_label: Some("30B".into()),
             adapter_support: "ANM".into(),
             anm_capable: kind == ModelKind::Moe,
+            supported_by_engine: true,
             estimated_bpw: 2.7,
             estimated_kv_mib_per_1k_q4: 27.0,
+            tokenizer_fingerprint: None,
+            vocab_size: None,
+            tokenizer_model: None,
+            tokenizer_pre: None,
+            mtp_layers: None,
         }
     }
 
@@ -574,6 +1025,8 @@ mod tests {
         assert!(!plan.anm_active);
         assert!(!plan.cpu_moe);
         assert!(plan.env_vars.is_empty());
+        assert_eq!(plan.cache_type_k, "q8_0");
+        assert_eq!(plan.cache_type_v, "q8_0");
         assert_eq!(plan.memory_tier, MemoryTier::VramResident);
     }
 
@@ -581,14 +1034,21 @@ mod tests {
     fn moe_balanced_selects_dual_gpu_specgate_v2() {
         let hw = mock_hw_4060();
         let m = mock_model("qwen3moe", ModelKind::Moe, AttentionKind::StandardGqa, 10.1);
-        let plan = build_execution_plan(&m, &hw, FidelityMode::Balanced, Some(16384));
+        let plan = build_execution_plan(&m, &hw, FidelityMode::Balanced, None);
         assert!(plan.anm_active);
         assert!(plan.cpu_moe);
+        assert_eq!(plan.ctx_size, 8192);
+        assert_eq!(plan.cache_type_k, "q8_0");
+        assert_eq!(plan.cache_type_v, "q4_0");
+        assert_eq!(plan.env_vars.get("ANM_PROFILE").map(String::as_str), Some("balanced"));
         assert_eq!(plan.env_vars.get("ANM_SPECGATE_MIN_AVG_MASS").map(String::as_str), Some("0.85"));
         assert_eq!(plan.env_vars.get("ANM_SPECGATE_CONF").map(String::as_str), Some("0.80"));
+        assert_eq!(plan.env_vars.get("ANM_SPECGATE_MAX_TOP1_MISS").map(String::as_str), Some("2"));
         assert_eq!(plan.env_vars.get("ANM_DUAL_GRAPH").map(String::as_str), Some("1"));
         assert_eq!(plan.env_vars.get("ANM_SURGICAL_TAU").map(String::as_str), Some("0.80"));
-        assert!(plan.moe_cache_mib.unwrap_or(0) >= 3500);
+        assert_eq!(plan.env_vars.get("ANM_SURGICAL_BOOKEND_BOOST").map(String::as_str), Some("0.10"));
+        assert_eq!(plan.env_vars.get("ANM_HOTSET").map(String::as_str), Some("1"));
+        assert!(plan.moe_cache_mib.unwrap_or(0) >= 4000);
         assert_eq!(plan.cache_ram_mib, 0);
     }
 
@@ -597,6 +1057,7 @@ mod tests {
         let hw = mock_hw_4060();
         let m = mock_model("glm4moe", ModelKind::Moe, AttentionKind::MlaCompressed, 10.2);
         let plan = build_execution_plan(&m, &hw, FidelityMode::Fast, Some(16384));
+        assert_eq!(plan.env_vars.get("ANM_PROFILE").map(String::as_str), Some("fast"));
         assert_eq!(plan.env_vars.get("ANM_DUAL_GRAPH").map(String::as_str), Some("1"));
         assert_eq!(plan.env_vars.get("ANM_SURGICAL_TAU").map(String::as_str), Some("0.75"));
         assert!(!plan.env_vars.contains_key("ANM_COLD_MIN_W"));
@@ -610,8 +1071,77 @@ mod tests {
         let plan = build_execution_plan(&m, &hw, FidelityMode::Balanced, Some(16384));
         assert_eq!(plan.memory_tier, MemoryTier::ThreeTierNvmeOverflow);
         assert!(!plan.warnings.is_empty());
-        assert_eq!(plan.env_vars.get("ANM_SHADOW_AUTO").map(String::as_str), Some("q2_k"));
+        assert_eq!(plan.env_vars.get("ANM_SHADOW_AUTO").map(String::as_str), Some("1"));
         assert_eq!(plan.env_vars.get("ANM_SHADOW_PROMOTE").map(String::as_str), Some("6"));
+        assert_eq!(plan.env_vars.get("ANM_SHADOW_PROMOTE_W").map(String::as_str), Some("0.30"));
         assert_eq!(plan.env_vars.get("ANM_DUAL_GRAPH").map(String::as_str), Some("1"));
+    }
+
+    #[test]
+    fn fragile_1bit_or_looped_moe_auto_clamps_to_exact_safe() {
+        let hw = mock_hw_4060();
+        let mut m = mock_model("inkling2_loop", ModelKind::Moe, AttentionKind::StandardGqa, 9.5);
+        m.quant_label = "IQ1_S".into();
+        m.estimated_bpw = 1.56;
+        let plan = build_execution_plan(&m, &hw, FidelityMode::Fast, Some(8192));
+        assert!(plan.anm_active);
+        assert_eq!(plan.env_vars.get("ANM_PROFILE").map(String::as_str), Some("exact"));
+        assert!(!plan.env_vars.contains_key("ANM_SPECGATE_CONF"));
+        assert_eq!(plan.env_vars.get("ANM_HOTSET").map(String::as_str), Some("1"));
+        assert!(!plan.warnings.is_empty());
+    }
+
+    #[test]
+    fn dense_borderline_6gb_auto_steps_ctx_to_stay_100pct_vram() {
+        let hw = mock_hw_4060();
+        let mut m = mock_model("muse-glimmer", ModelKind::Dense, AttentionKind::StandardGqa, 6.71);
+        m.estimated_kv_mib_per_1k_q4 = 4.4; // SWA 3/4 -> 34 MiB at 4K -> fits 100% VRAM (ngl=99, ~28 tok/s)!
+        let plan = build_execution_plan(&m, &hw, FidelityMode::Balanced, None);
+        assert_eq!(plan.memory_tier, MemoryTier::VramResident);
+        assert_eq!(plan.ngl, 99);
+        assert_eq!(plan.ctx_size, 4096);
+        assert_eq!(plan.batch_size, 256);
+        assert_eq!(plan.ubatch_size, 256);
+        assert!(!plan.anm_active);
+    }
+
+    #[test]
+    fn muse_glimmer_1m_context_activates_anm_pagekv_v2_on_8gb_vram() {
+        let hw = mock_hw_4060();
+        let mut m = mock_model("muse-glimmer", ModelKind::Dense, AttentionKind::StandardGqa, 6.71);
+        m.context_length = Some(1_048_576);
+        m.estimated_kv_mib_per_1k_q4 = 4.4;
+        let plan = build_execution_plan(&m, &hw, FidelityMode::Balanced, None);
+        assert_eq!(plan.memory_tier, MemoryTier::VramResident);
+        assert_eq!(plan.ngl, 99);
+        assert_eq!(plan.ctx_size, 1_048_576);
+        assert!(plan.anm_active);
+        assert_eq!(plan.env_vars.get("ANM_PAGEKV").map(String::as_str), Some("1"));
+        assert_eq!(plan.env_vars.get("ANM_PAGEKV_BUDGET").map(String::as_str), Some("4096"));
+        assert_eq!(plan.env_vars.get("ANM_PAGEKV_PAGE").map(String::as_str), Some("32"));
+        assert!(plan.cli_args_preview.windows(2).any(|w| w == ["-np", "1"]));
+        assert!(plan.est_vram_usage_mib <= 7800);
+    }
+
+    #[test]
+    fn top2_and_top4_moes_and_deepseek41_kv_scale_safely() {
+        let hw = mock_hw_4060();
+        let mut mixtral = mock_model("llama", ModelKind::Moe, AttentionKind::StandardGqa, 12.0);
+        mixtral.expert_count = Some(8);
+        mixtral.expert_used_count = Some(2);
+        let p2 = build_execution_plan(&mixtral, &hw, FidelityMode::Balanced, None);
+        assert_eq!(p2.env_vars.get("ANM_SPECGATE_MAX_TOP1_MISS").map(String::as_str), Some("0"));
+        assert_eq!(p2.env_vars.get("ANM_SURGICAL_TAU").map(String::as_str), Some("0.90"));
+
+        let mut gpt_oss = mock_model("gpt-oss", ModelKind::Moe, AttentionKind::StandardGqa, 12.0);
+        gpt_oss.expert_count = Some(32);
+        gpt_oss.expert_used_count = Some(4);
+        let p4 = build_execution_plan(&gpt_oss, &hw, FidelityMode::Balanced, None);
+        assert_eq!(p4.env_vars.get("ANM_SPECGATE_MAX_TOP1_MISS").map(String::as_str), Some("1"));
+        assert_eq!(p4.env_vars.get("ANM_SURGICAL_TAU").map(String::as_str), Some("0.85"));
+
+        let ds41 = mock_model("deepseek41", ModelKind::Moe, AttentionKind::StandardGqa, 12.0);
+        let pds = build_execution_plan(&ds41, &hw, FidelityMode::Balanced, None);
+        assert_eq!(pds.cache_type_k, pds.cache_type_v);
     }
 }
