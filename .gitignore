@@ -31,12 +31,15 @@ dist/
 *.anm
 *.anm_shadow_*.bin
 *.f32
+*.f64
+*.f16
 *.sqlite
 *.sqlite-journal
 *.sqlite-shm
 *.sqlite-wal
 *.db
 *.part
+/tmp/
 results/shards/
 results/loras/
 results/*kv_disk/
@@ -45,6 +48,7 @@ results/phase*/peft_*/
 results/phase*/kld_base_*.bin
 results/phase*/acts_*/
 results/phase*/*.log
+results/phase*/*/*.log
 results/live_*.jsonl
 
 # OS / editor noise

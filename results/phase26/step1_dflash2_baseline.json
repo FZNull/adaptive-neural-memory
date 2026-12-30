@@ -1,0 +1,91 @@
+[
+  {
+    "name": "1_stock_muse",
+    "args": [],
+    "fresh": [],
+    "he10": null,
+    "error": "HTTP Error 503: Service Unavailable",
+    "boot_s": 36.96,
+    "vram_idle_mib": 7923
+  },
+  {
+    "name": "2_dflash309_n3",
+    "args": [
+      "-ot",
+      "token_embd.weight=CPU",
+      "--spec-type",
+      "draft-dflash",
+      "-md",
+      "c:\\Users\\jhonz\\Desktop\\hipo\\models\\hf\\AtomicChat__Muse-Glimmer-1.5-30B-Uncensored-GGUF\\draft\\Glimmer-1.5-30B-DFlash2-309MiB-stock-IQ2_XXS.gguf",
+      "-ngld",
+      "99",
+      "--spec-draft-n-max",
+      "3"
+    ],
+    "fresh": [],
+    "he10": null,
+    "error": "HTTP Error 503: Service Unavailable",
+    "boot_s": 36.7,
+    "vram_idle_mib": 7911
+  },
+  {
+    "name": "2_dflash309_n6",
+    "args": [
+      "-ot",
+      "token_embd.weight=CPU",
+      "--spec-type",
+      "draft-dflash",
+      "-md",
+      "c:\\Users\\jhonz\\Desktop\\hipo\\models\\hf\\AtomicChat__Muse-Glimmer-1.5-30B-Uncensored-GGUF\\draft\\Glimmer-1.5-30B-DFlash2-309MiB-stock-IQ2_XXS.gguf",
+      "-ngld",
+      "99",
+      "--spec-draft-n-max",
+      "6"
+    ],
+    "fresh": [],
+    "he10": null,
+    "error": "HTTP Error 503: Service Unavailable",
+    "boot_s": 36.74,
+    "vram_idle_mib": 7797
+  },
+  {
+    "name": "2_dflash309_n8",
+    "args": [
+      "-ot",
+      "token_embd.weight=CPU",
+      "--spec-type",
+      "draft-dflash",
+      "-md",
+      "c:\\Users\\jhonz\\Desktop\\hipo\\models\\hf\\AtomicChat__Muse-Glimmer-1.5-30B-Uncensored-GGUF\\draft\\Glimmer-1.5-30B-DFlash2-309MiB-stock-IQ2_XXS.gguf",
+      "-ngld",
+      "99",
+      "--spec-draft-n-max",
+      "8"
+    ],
+    "fresh": [],
+    "he10": null,
+    "error": "HTTP Error 503: Service Unavailable",
+    "boot_s": 36.75,
+    "vram_idle_mib": 7884
+  },
+  {
+    "name": "2_dflash309_n12",
+    "args": [
+      "-ot",
+      "token_embd.weight=CPU",
+      "--spec-type",
+      "draft-dflash",
+      "-md",
+      "c:\\Users\\jhonz\\Desktop\\hipo\\models\\hf\\AtomicChat__Muse-Glimmer-1.5-30B-Uncensored-GGUF\\draft\\Glimmer-1.5-30B-DFlash2-309MiB-stock-IQ2_XXS.gguf",
+      "-ngld",
+      "99",
+      "--spec-draft-n-max",
+      "12"
+    ],
+    "fresh": [],
+    "he10": null,
+    "error": "HTTP Error 503: Service Unavailable",
+    "boot_s": 36.72,
+    "vram_idle_mib": 7891
+  }
+]

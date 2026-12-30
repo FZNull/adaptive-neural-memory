@@ -34,30 +34,57 @@ import { MessageActions } from './ai/MessageActions';
 import { PromptComposer, type SlashAction } from './ai/PromptComposer';
 import { WaveformOrb } from './ai/WaveformOrb';
 
-const FIDELITY_OPTIONS: DropdownOption<FidelityMode>[] = [
+const FIDELITY_OPTIONS_MOE: DropdownOption<FidelityMode>[] = [
   {
     value: 'precision',
     label: 'Precisión',
     badge: FIDELITY_META.precision.badge,
-    hint: 'Top-K exacto + HotSet · 95% HumanEval',
+    hint: 'Top-K exacto + HotSet · Batch AutoQ2K+N3 en NVMe',
   },
   {
     value: 'balanced',
     label: 'Equilibrado',
     badge: FIDELITY_META.balanced.badge,
-    hint: 'Top1Miss≤2 + AutoQ2K+N3 (Recomendado)',
+    hint: 'Batch AutoQ2K+N3 (-ub 8 + Prefetch) / Top1Miss≤2',
   },
   {
     value: 'fast',
     label: 'Rápido',
     badge: FIDELITY_META.fast.badge,
-    hint: 'DualGraph + SurgicalGate 0.75 · hasta 5.75× Q4',
+    hint: 'Batch AutoQ2K+N3 Max (1 pasada) / Dual+Surg 0.75',
   },
   {
     value: 'turbo',
     label: 'Turbo',
     badge: FIDELITY_META.turbo.badge,
     hint: 'SpecGate v1 rápido para prosa y borradores',
+  },
+];
+
+const FIDELITY_OPTIONS_PAGEKV: DropdownOption<FidelityMode>[] = [
+  {
+    value: 'precision',
+    label: 'Precisión',
+    badge: '4096 KV',
+    hint: 'ANM-PageKV v3 · 4096 tok activos (1024 rec) + SuffixSpec',
+  },
+  {
+    value: 'balanced',
+    label: 'Equilibrado',
+    badge: '4096 KV',
+    hint: 'ANM-PageKV v3 · 4096 tok activos (1024 rec) · Recomendado',
+  },
+  {
+    value: 'fast',
+    label: 'Rápido',
+    badge: '2048 KV',
+    hint: 'ANM-PageKV v3 · 2048 tok activos (512 rec) · menor latencia',
+  },
+  {
+    value: 'turbo',
+    label: 'Turbo',
+    badge: '2048 KV',
+    hint: 'ANM-PageKV v3 · 2048 tok activos (512 rec) + SuffixSpec',
   },
 ];
 
@@ -510,7 +537,11 @@ export function AgentWorkspace({
       maxCtxSize={maxCtxSize}
       usedTokensEst={usedTokensEst}
       effectiveMode={isModelStarting ? (loadingModel?.mode ?? selectedMode) : effectiveMode}
-      fidelityOptions={FIDELITY_OPTIONS}
+      fidelityOptions={
+        isLocalReady && runtime?.active_model && !runtime.active_model.anm_capable && runtime.active_plan?.anm_active
+          ? FIDELITY_OPTIONS_PAGEKV
+          : FIDELITY_OPTIONS_MOE
+      }
       thinkingMode={thinkingMode}
       toolsMode={toolsMode}
       plugins={plugins}

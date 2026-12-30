@@ -92,6 +92,21 @@ pub fn same_vocab(a: &GgufModelInfo, b: &GgufModelInfo) -> bool {
     }
 }
 
+fn is_mtp_companion(target: &GgufModelInfo, cand: &GgufModelInfo) -> bool {
+    let lower = cand.file_name.to_ascii_lowercase();
+    let looks_mtp = lower.starts_with("mtp-")
+        || lower.starts_with("mtp_")
+        || lower.contains("-mtp-")
+        || lower.contains("_mtp_")
+        || lower.contains("-mtp.")
+        || lower.contains("_mtp.");
+    cand.path != target.path
+        && matches!(cand.model_kind, ModelKind::Draft)
+        && cand.supported_by_engine
+        && (looks_mtp || cand.mtp_layers.unwrap_or(0) > 0)
+        && same_vocab(target, cand)
+}
+
 fn is_small_drafter_candidate(target: &GgufModelInfo, cand: &GgufModelInfo) -> bool {
     cand.path != target.path
         && matches!(cand.model_kind, ModelKind::Dense | ModelKind::Draft)
@@ -134,15 +149,26 @@ pub fn plan_speculation(
         };
     }
 
-    if let Some(n) = target.mtp_layers.filter(|n| *n > 0) {
+    // llama.cpp `draft-mtp` requires a separate `-md` MTP companion GGUF (`params.draft.ctx_dft != nullptr`).
+    if let Some(mtp) = local_models.iter().find(|c| is_mtp_companion(target, c)) {
         return SpecPlan {
             mode: SpecMode::Mtp,
             family,
-            cli_args: vec!["--spec-type".into(), "draft-mtp".into()],
+            cli_args: vec![
+                "--spec-type".into(),
+                "draft-mtp".into(),
+                "-md".into(),
+                mtp.path.clone(),
+                "-ngld".into(),
+                "99".into(),
+            ],
             env_vars,
-            drafter_path: None,
+            drafter_path: Some(mtp.path.clone()),
             suggestion: None,
-            rationale: format!("El GGUF trae {n} capa(s) MTP nativas: especulación sin modelo externo ni coste de VRAM extra."),
+            rationale: format!(
+                "Cabeza MTP local '{}' ({:.2} GB) con huella de tokenizer idéntica: verificación exacta.",
+                mtp.display_name, mtp.file_size_gb
+            ),
         };
     }
 
@@ -151,14 +177,36 @@ pub fn plan_speculation(
 
     if let Some(d) = dflash2 {
         if same_vocab(target, d) {
+            // Parallel one-shot DFlash2 must NEVER be throttled by ANM_SPEC_GATE, and n_max=11
+            // (batch=12, p_min=0) crosses ggml-cuda's MMQ tiled threshold (81.3 ms/step vs 94.7 ms at n=7)
+            // while holding ~96% CUDA graph reuse. Offloading selector lookup tables frees ~80 MiB VRAM.
+            let mut df_env = BTreeMap::new();
+            df_env.insert("ANM_SPEC_GATE".to_string(), "0".to_string());
             return SpecPlan {
                 mode: SpecMode::Dflash2,
                 family,
-                cli_args: vec!["--spec-type".into(), "draft-dflash2".into(), "-md".into(), d.path.clone()],
-                env_vars,
+                // `draft-dflash` dispatches DFlash, DFlash2, DSpark, and LiliCorr automatically by header variant.
+                cli_args: vec![
+                    "--spec-type".into(),
+                    "draft-dflash".into(),
+                    "-md".into(),
+                    d.path.clone(),
+                    "-ngld".into(),
+                    "99".into(),
+                    "--spec-draft-n-max".into(),
+                    "11".into(),
+                    "--spec-draft-p-min".into(),
+                    "0.0".into(),
+                    "-otd".into(),
+                    r"selector_(successor|predecessor)\.weight=CPU".into(),
+                ],
+                env_vars: df_env,
                 drafter_path: Some(d.path.clone()),
                 suggestion: None,
-                rationale: "Drafter DFlash2 del usuario con huella de tokenizer idéntica (verificación exacta).".to_string(),
+                rationale: format!(
+                    "DFlash2 exacto '{}' ({:.2} GB) en lote MMQ fijo n=11 (96% CUDA Graphs, ANM_SPEC_GATE=0, 0% pérdida).",
+                    d.file_name, d.file_size_gb
+                ),
             };
         }
     }
@@ -260,12 +308,22 @@ mod tests {
     }
 
     #[test]
-    fn mtp_layers_take_priority() {
+    fn mtp_requires_companion_file_and_takes_priority_when_present() {
         let mut t = model("big", 18.0, ModelKind::Moe, "qwen2", 151_936, "aa");
         t.mtp_layers = Some(1);
-        let p = plan_speculation(&t, &[], None);
+        // Without a separate `-md` MTP companion GGUF, do not emit a dead `--spec-type draft-mtp` flag.
+        let p_none = plan_speculation(&t, &[], None);
+        assert_eq!(p_none.mode, SpecMode::Ngram);
+        assert!(!p_none.cli_args.contains(&"draft-mtp".to_string()));
+
+        let mut mtp = model("mtp-big", 0.5, ModelKind::Draft, "qwen2", 151_936, "aa");
+        mtp.mtp_layers = Some(1);
+        let p = plan_speculation(&t, &[mtp.clone()], None);
         assert_eq!(p.mode, SpecMode::Mtp);
-        assert_eq!(p.cli_args, vec!["--spec-type", "draft-mtp"]);
+        assert_eq!(
+            p.cli_args,
+            vec!["--spec-type", "draft-mtp", "-md", mtp.path.as_str(), "-ngld", "99"]
+        );
     }
 
     #[test]
@@ -298,7 +356,10 @@ mod tests {
         d.architecture = "dflash".to_string();
         let p = plan_speculation(&t, &[], Some(&d));
         assert_eq!(p.mode, SpecMode::Dflash2);
-        assert!(p.cli_args.contains(&"draft-dflash2".to_string()));
+        assert!(p.cli_args.contains(&"draft-dflash".to_string()));
+        assert!(p.cli_args.contains(&"-ngld".to_string()));
+        assert!(p.cli_args.windows(2).any(|w| w == ["--spec-draft-n-max", "11"]));
+        assert_eq!(p.env_vars.get("ANM_SPEC_GATE").map(String::as_str), Some("0"));
 
         let wrong = model("dflash2-wrong", 0.4, ModelKind::Draft, "qwen2", 151_936, "zz");
         assert_eq!(plan_speculation(&t, &[], Some(&wrong)).mode, SpecMode::Ngram);

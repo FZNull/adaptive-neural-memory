@@ -352,13 +352,16 @@ export default function App() {
     }
   };
 
+  const modelSupportsModes = (model: GgufModelInfo, ctxSize: number, anmActive?: boolean) =>
+    model.anm_capable || Boolean(anmActive) || (model.model_kind === 'dense' && ctxSize >= 65536);
+
   const handleLoadModel = async (
     model: GgufModelInfo,
     mode: FidelityMode,
     ctxSize: number,
   ) => {
     if (loadingModel) return;
-    const effectiveMode: FidelityMode = model.anm_capable ? mode : 'precision';
+    const effectiveMode: FidelityMode = modelSupportsModes(model, ctxSize) ? mode : 'precision';
     cancelRequestedRef.current = false;
     setSelectedMode(effectiveMode);
     setSelectedCtxSize(ctxSize);
@@ -419,8 +422,8 @@ export default function App() {
     const activePlan = data?.runtime.phase === 'ready' ? data.runtime.active_plan : null;
 
     if (activeModel && activePlan) {
-      if (!activeModel.anm_capable && nextMode !== 'precision') {
-        toast.error('Este modelo denso solo soporta ANM · Precisión (Top-K exacto).');
+      if (!modelSupportsModes(activeModel, activePlan.ctx_size, activePlan.anm_active) && nextMode !== 'precision') {
+        toast.error('Este modelo denso sin PageKV solo usa modo Precisión (CUDA exacto).');
         setSelectedMode('precision');
         return;
       }
@@ -494,8 +497,11 @@ export default function App() {
       toast.error('No se encontró el archivo GGUF en la biblioteca local.');
       return;
     }
-    const mode: FidelityMode = match.anm_capable ? selectedMode : 'precision';
-    const defaultCtx = (match.context_length ?? 0) >= 1_048_576 ? 1_048_576 : 16384;
+    const defaultCtx =
+      match.model_kind === 'dense' && (match.context_length ?? 0) >= 1_048_576
+        ? 1_048_576
+        : 16384;
+    const mode: FidelityMode = modelSupportsModes(match, defaultCtx) ? selectedMode : 'precision';
     await handleLoadModel(match, mode, defaultCtx);
   };
 

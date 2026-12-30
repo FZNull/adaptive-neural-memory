@@ -355,6 +355,13 @@ impl RuntimeManager {
             cmd.env("PATH", format!("{}{sep}{cur_path}", bin_dir.display()));
         }
 
+        // Clear any inherited ANM / MoE-cache env vars from the user's shell so only the planned config applies.
+        for (k, _) in std::env::vars() {
+            if k.starts_with("ANM_") || k.starts_with("LLAMA_MOE_CACHE") {
+                cmd.env_remove(&k);
+            }
+        }
+
         for arg in &plan.cli_args_preview {
             cmd.arg(arg);
         }
@@ -419,7 +426,7 @@ impl RuntimeManager {
                         g.telemetry.shadow_line = Some(line.clone());
                     } else if line.contains("[ANM-PageKV]") {
                         g.telemetry.pagekv_line = Some(line.clone());
-                    } else if line.contains("[ANM-Profile]") {
+                    } else if line.contains("[ANM-Profile]") || line.contains("[ANM-Timing]") {
                         g.telemetry.profile_line = Some(line.clone());
                     } else if line.contains("[ANM-Progress]") {
                         g.telemetry.progress_line = Some(line.clone());
@@ -432,15 +439,15 @@ impl RuntimeManager {
             });
         }
 
-        // Poll /health until ready or process exits (max 420s to allow one-time Auto-Q2K ColdShadow build on huge NVMe models)
+        // Poll /health until ready or process exits (max 600s to allow one-time Auto-Q2K ColdShadow build on 30-50 GB NVMe models)
         let health_url = format!("http://127.0.0.1:{port}/health");
-        let deadline = Instant::now() + Duration::from_secs(420);
+        let deadline = Instant::now() + Duration::from_secs(600);
         loop {
             if Instant::now() >= deadline {
                 self.unload().await;
                 let mut g = self.inner.write().await;
                 g.phase = RuntimePhase::Error;
-                g.error = Some("Tiempo de espera agotado al cargar el modelo (420s).".into());
+                g.error = Some("Tiempo de espera agotado al cargar el modelo (600s).".into());
                 return Err("Timeout cargando modelo.".into());
             }
 

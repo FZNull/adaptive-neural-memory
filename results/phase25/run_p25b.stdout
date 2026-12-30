@@ -1,0 +1,9 @@
+    [ANM-Timing] per decode token (avg 32 tok): period=34.01 ms | copy=10.46 ms (sync=0.34 plan=0.47 upload=8.05 extra_sync=0.00) | copies=40.0 extra_syncs=0.00 | hot_up=0.80 MiB sh_up=34.95 MiB
+    [ANM-Timing] per decode token (avg 32 tok): period=32.79 ms | copy=11.04 ms (sync=0.25 plan=0.46 upload=8.83 extra_sync=0.00) | copies=40.0 extra_syncs=0.00 | hot_up=0.75 MiB sh_up=32.70 MiB
+    [ANM-Timing] per decode token (avg 32 tok): period=34.98 ms | copy=13.58 ms (sync=0.07 plan=0.61 upload=11.50 extra_sync=0.00) | copies=40.0 extra_syncs=0.00 | hot_up=0.42 MiB sh_up=33.19 MiB
+    [ANM-Timing] per decode token (avg 32 tok): period=37.05 ms | copy=14.88 ms (sync=0.17 plan=0.54 upload=12.73 extra_sync=0.00) | copies=40.0 extra_syncs=0.00 | hot_up=0.77 MiB sh_up=31.13 MiB
+    [ANM-Timing] per decode token (avg 32 tok): period=34.49 ms | copy=12.07 ms (sync=0.75 plan=0.61 upload=8.01 extra_sync=0.00) | copies=40.0 extra_syncs=0.00 | hot_up=0.35 MiB sh_up=33.87 MiB
+    [ANM-Timing] per decode token (avg 32 tok): period=33.23 ms | copy=10.91 ms (sync=0.41 plan=0.50 upload=8.15 extra_sync=0.00) | copies=40.0 extra_syncs=0.00 | hot_up=0.81 MiB sh_up=34.30 MiB
+    [ANM-Timing] per decode token (avg 32 tok): period=33.85 ms | copy=11.53 ms (sync=0.62 plan=0.54 upload=7.97 extra_sync=0.00) | copies=40.0 extra_syncs=0.00 | hot_up=0.74 MiB sh_up=31.62 MiB
+    [ANM-Timing] per decode token (avg 32 tok): period=32.03 ms | copy=9.64 ms (sync=0.19 plan=0.42 upload=7.75 extra_sync=0.00) | copies=40.0 extra_syncs=0.00 | hot_up=0.96 MiB sh_up=34.58 MiB
+ALL_DONE

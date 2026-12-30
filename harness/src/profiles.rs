@@ -153,6 +153,36 @@ pub fn load_benchmark_evidence(repo_root: &Path) -> BenchmarkEvidence {
         }
     }
 
+    // Phase 24 & 25 verified Qwen4-35B-A3B UD-Q4_K_M (32.77 GB NVMe) HumanEval/0..29 rows
+    let p24_25_files = [
+        ("Qwen4-35B Q4 32.8 GB · Stock (N=30)", "results/phase24/qwen4_35b_quality_warm.json", "stock_3988"),
+        ("Qwen4-35B Q4 32.8 GB · ANM Fase 24 AutoQ2K ub=512 (N=30)", "results/phase25/FINAL_ctrl_phase24equiv.json", "FINAL_ctrl_phase24equiv"),
+        ("Qwen4-35B Q4 32.8 GB · ANM Fase 25 Batch ColdShadow ub=8 + Prefetch (N=30)", "results/phase25/FINAL_G_ub8_cache4288.json", "FINAL_G_ub8_cache4288"),
+    ];
+    for (label, rel, cfg_key) in p24_25_files {
+        if let Some(val) = read_json(&repo_root.join(rel)) {
+            if let Some(he) = val
+                .get("part_b_server")
+                .and_then(|p| p.get(cfg_key))
+                .and_then(|c| c.get("humaneval"))
+            {
+                source_files.push(rel.to_string());
+                let eb = he.get("errors");
+                humaneval.push(HumanEvalRow {
+                    label: label.to_string(),
+                    passed: he.get("n_passed").and_then(Value::as_u64).unwrap_or(0),
+                    total: he.get("n_done").and_then(Value::as_u64).unwrap_or(30),
+                    pass_pct: he.get("pass_at_1_pct").and_then(Value::as_f64).unwrap_or(0.0),
+                    avg_tps: he.get("weighted_decode_tps").and_then(Value::as_f64).unwrap_or(0.0),
+                    wall_s: he.get("wall_total_s").and_then(Value::as_f64).unwrap_or(0.0),
+                    syntax_errors: eb.and_then(|e| e.get("syntax")).and_then(Value::as_u64).unwrap_or(0),
+                    assertion_errors: eb.and_then(|e| e.get("assertion")).and_then(Value::as_u64).unwrap_or(0),
+                    runtime_errors: eb.and_then(|e| e.get("runtime")).and_then(Value::as_u64).unwrap_or(0),
+                });
+            }
+        }
+    }
+
     let rel19 = "results/phase19/exp19_2_specgate_bench.json";
     if let Some(val) = read_json(&repo_root.join(rel19)) {
         if let Some(live) = val.get("live").and_then(Value::as_object) {

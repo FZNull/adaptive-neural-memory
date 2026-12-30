@@ -1,0 +1,206 @@
+[
+  {
+    "name": "df563_bkt2_p35",
+    "p_min": 0.35,
+    "bucket_mode": 2,
+    "boot_s": 8.98,
+    "tests": {
+      "sha_g_rp": {
+        "dec_tps": 46.2,
+        "n": 341,
+        "acc": 251,
+        "gen": 1029,
+        "steps": 90,
+        "ms_per_step": 81.8,
+        "wall_s": 7.98,
+        "exec_ok": true,
+        "exec_msg": "ok"
+      },
+      "tb_g_rp": {
+        "dec_tps": 65.16,
+        "n": 692,
+        "acc": 566,
+        "gen": 1740,
+        "steps": 126,
+        "ms_per_step": 84.2,
+        "wall_s": 10.83,
+        "exec_ok": false,
+        "exec_msg": "~~~~~~~~~~~~~~~^^\n  File \"C:\\Users\\jhonz\\AppData\\Local\\Temp\\tmpz93vbz3_.py\", line 65, in test_token_bucket\n    assert b.tokens() == 5.0\n           ^^^^^^^^^^^^^^^^^\nAssertionError"
+      },
+      "sha_t06": {
+        "dec_tps": 127.75,
+        "n": 1024,
+        "acc": 929,
+        "gen": 1164,
+        "steps": 95,
+        "ms_per_step": 84.3,
+        "wall_s": 8.14,
+        "exec_ok": false,
+        "exec_msg": "missing needle/assert"
+      }
+    },
+    "he20": {
+      "passed": 16,
+      "total": 20,
+      "weighted_tps": 65.33,
+      "peak_task_tps": 119.51,
+      "wall_s": 81.17,
+      "tokens": 4741
+    },
+    "vram_peak_mib": 7749,
+    "graphs_reused_final": 769
+  },
+  {
+    "name": "df563_bkt3_p35",
+    "p_min": 0.35,
+    "bucket_mode": 3,
+    "boot_s": 8.82,
+    "tests": {
+      "sha_g_rp": {
+        "dec_tps": 53.42,
+        "n": 670,
+        "acc": 514,
+        "gen": 1875,
+        "steps": 156,
+        "ms_per_step": 80.3,
+        "wall_s": 13.22,
+        "exec_ok": true,
+        "exec_msg": "ok"
+      },
+      "tb_g_rp": {
+        "dec_tps": 60.67,
+        "n": 438,
+        "acc": 355,
+        "gen": 1142,
+        "steps": 83,
+        "ms_per_step": 86.8,
+        "wall_s": 7.42,
+        "exec_ok": false,
+        "exec_msg": "k (most recent call last):\n  File \"C:\\Users\\jhonz\\AppData\\Local\\Temp\\tmpysd18jha.py\", line 50, in <module>\n    assert b.tokens() == 7.0\n           ^^^^^^^^^^^^^^^^^\nAssertionError"
+      },
+      "sha_t06": {
+        "dec_tps": 82.78,
+        "n": 718,
+        "acc": 612,
+        "gen": 1275,
+        "steps": 106,
+        "ms_per_step": 81.7,
+        "wall_s": 8.89,
+        "exec_ok": false,
+        "exec_msg": "sers\\jhonz\\AppData\\Local\\Temp\\tmpw1cmz8ud.py\", line 5, in crear_usuario\n    salt = os.urandom(16)\n           ^^\nNameError: name 'os' is not defined. Did you forget to import 'os'?"
+      }
+    },
+    "he20": {
+      "passed": 16,
+      "total": 20,
+      "weighted_tps": 63.97,
+      "peak_task_tps": 120.64,
+      "wall_s": 88.4,
+      "tokens": 5106
+    },
+    "vram_peak_mib": 7756,
+    "graphs_reused_final": 867
+  },
+  {
+    "name": "df563_bkt4_p35",
+    "p_min": 0.35,
+    "bucket_mode": 4,
+    "boot_s": 8.6,
+    "tests": {
+      "sha_g_rp": {
+        "dec_tps": 35.52,
+        "n": 424,
+        "acc": 278,
+        "gen": 1905,
+        "steps": 146,
+        "ms_per_step": 81.6,
+        "wall_s": 12.52,
+        "exec_ok": true,
+        "exec_msg": "ok"
+      },
+      "tb_g_rp": {
+        "dec_tps": 62.73,
+        "n": 438,
+        "acc": 355,
+        "gen": 1155,
+        "steps": 83,
+        "ms_per_step": 83.9,
+        "wall_s": 7.18,
+        "exec_ok": false,
+        "exec_msg": "k (most recent call last):\n  File \"C:\\Users\\jhonz\\AppData\\Local\\Temp\\tmpltwa4kcr.py\", line 50, in <module>\n    assert b.tokens() == 7.0\n           ^^^^^^^^^^^^^^^^^\nAssertionError"
+      },
+      "sha_t06": {
+        "dec_tps": 81.46,
+        "n": 1024,
+        "acc": 886,
+        "gen": 1987,
+        "steps": 138,
+        "ms_per_step": 91.0,
+        "wall_s": 12.71,
+        "exec_ok": false,
+        "exec_msg": "missing needle/assert"
+      }
+    },
+    "he20": {
+      "passed": 17,
+      "total": 20,
+      "weighted_tps": 66.02,
+      "peak_task_tps": 116.47,
+      "wall_s": 66.44,
+      "tokens": 3827
+    },
+    "vram_peak_mib": 7793,
+    "graphs_reused_final": 873
+  },
+  {
+    "name": "df563_bkt4_p50",
+    "p_min": 0.5,
+    "bucket_mode": 4,
+    "boot_s": 9.08,
+    "tests": {
+      "sha_g_rp": {
+        "dec_tps": 37.7,
+        "n": 358,
+        "acc": 241,
+        "gen": 1290,
+        "steps": 117,
+        "ms_per_step": 80.9,
+        "wall_s": 10.12,
+        "exec_ok": true,
+        "exec_msg": "ok"
+      },
+      "tb_g_rp": {
+        "dec_tps": 98.21,
+        "n": 1024,
+        "acc": 907,
+        "gen": 1637,
+        "steps": 117,
+        "ms_per_step": 89.0,
+        "wall_s": 10.64,
+        "exec_ok": false,
+        "exec_msg": "missing needle/assert"
+      },
+      "sha_t06": {
+        "dec_tps": 75.11,
+        "n": 1024,
+        "acc": 857,
+        "gen": 1984,
+        "steps": 167,
+        "ms_per_step": 81.6,
+        "wall_s": 13.77,
+        "exec_ok": false,
+        "exec_msg": "e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e\n                                 ^\nSyntaxError: unterminated string literal (detected at line 48)"
+      }
+    },
+    "he20": {
+      "passed": 17,
+      "total": 20,
+      "weighted_tps": 63.45,
+      "peak_task_tps": 124.67,
+      "wall_s": 78.23,
+      "tokens": 4396
+    },
+    "vram_peak_mib": 7801,
+    "graphs_reused_final": 902
+  }
+]

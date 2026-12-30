@@ -1,0 +1,68 @@
+{
+ "model": "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+ "cache_mib": 3988,
+ "cfg": "D_ub8_dflash",
+ "bin": "C:\\Users\\jhonz\\Desktop\\hipo\\_llama_src\\build\\bin",
+ "extra_args": [
+  "-ub",
+  "8",
+  "--spec-type",
+  "draft-dflash",
+  "-md",
+  "models/hf/unsloth__Qwen4-35B-A3B-GGUF/MTP/dflash-Qwen4-35B-A3B-Q4_K_M.gguf",
+  "-ngld",
+  "99"
+ ],
+ "part_b_server": {
+  "D_ub8_dflash": {
+   "config": "D_ub8_dflash",
+   "cache_mib": 3988,
+   "env": {
+    "LLAMA_MOE_CACHE_IN_GRAPH": "0",
+    "ANM_PROFILE": "exact",
+    "ANM_HOTSET": "1",
+    "ANM_CACHE_NO_EVICT_BATCH_GT": "8",
+    "ANM_SHADOW_AUTO": "1",
+    "ANM_SHADOW_VRAM_MIB": "1794",
+    "ANM_SHADOW_PROMOTE": "6",
+    "ANM_SHADOW_PROMOTE_W": "0.30",
+    "ANM_TIMING": "1",
+    "ANM_SPEC_GATE": "1"
+   },
+   "warm_prompts": [],
+   "humaneval": {
+    "n_total": 10,
+    "n_done": 0,
+    "n_passed": 0,
+    "pass_at_1_pct": 0.0,
+    "errors": {
+     "syntax": 0,
+     "assertion": 0,
+     "runtime": 0,
+     "timeout": 0
+    },
+    "problems": []
+   },
+   "error": "server exited rc=1: -Qwen4-35B-A3B-Q4_K_M.gguf'\n0.23.343.365 E gguf_init_from_file: failed to open GGUF file 'models/hf/unsloth__Qwen4-35B-A3B-GGUF/MTP/dflash-Qwen4-35B-A3B-Q4_K_M.gguf' (No such file or directory)\n0.23.343.453 E llama_model_load: error loading model: llama_model_loader: failed to load model from models/hf/unsloth__Qwen4-35B-A3B-GGUF/MTP/dflash-Qwen4-35B-A3B-Q4_K_M.gguf\n0.23.343.468 E llama_model_load_from_file_impl: failed to load model\n0.23.343.472 E common_speculative_init_result: failed to load draft model, 'models/hf/unsloth__Qwen4-35B-A3B-GGUF/MTP/dflash-Qwen4-35B-A3B-Q4_K_M.gguf'\n0.23.343.874 E srv    load_model: failed to load draft model, 'models/hf/unsloth__Qwen4-35B-A3B-GGUF/MTP/dflash-Qwen4-35B-A3B-Q4_K_M.gguf'\n0.23.344.361 I srv   operator (): operator (): cleaning up before exit...\n0.23.348.218 E srv  server_run_i: exiting due to model loading error\n0.23.349.734 W [ANM-ColdShadow] vram_hits=0 | ram_uploads=0 (0.0 MiB PCIe, 0 NVMe) | freq_prom=0 | weight_prom=0\n0.23.352.201 W [ANM-v13 HotSet] preloaded_hot=989 | preloaded_sh=1547 | saved='C:\\Users\\jhonz\\Desktop\\hipo\\models\\hf\\unsloth__Qwen4-35B-A3B-GGUF\\UD-Q4_K_M\\Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf.anm_hotset.bin'\n",
+   "peak_tg_3s": null,
+   "hotset_preload": {
+    "hot": 989,
+    "shadow": 1547,
+    "seconds": 15.11
+   },
+   "coldshadow_stats": {
+    "vram_hits": 0,
+    "ram_uploads": 0,
+    "pcie_mib": 0.0,
+    "freq_prom": 0,
+    "weight_prom": 0
+   },
+   "answers": [],
+   "draft_n_total": 0,
+   "draft_accepted_total": 0,
+   "draft_accept_rate": null,
+   "he_prompt_tps_avg": null,
+   "timing_lines": []
+  }
+ }
+}

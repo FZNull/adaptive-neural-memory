@@ -196,7 +196,9 @@ export function ModelSwitcherSheet({
     }
     let cancelled = false;
     setPlanLoading(true);
-    const effectiveMode: FidelityMode = selectedModel.anm_capable ? draftMode : 'precision';
+    const supportsModes =
+      selectedModel.anm_capable || (selectedModel.model_kind === 'dense' && draftCtx >= 65536);
+    const effectiveMode: FidelityMode = supportsModes ? draftMode : 'precision';
     api
       .planModel(selectedModel.id, effectiveMode, draftCtx)
       .then((p) => {
@@ -281,9 +283,11 @@ export function ModelSwitcherSheet({
       toast.error('Este archivo es un auxiliar (LoRA/Draft), no un modelo principal.');
       return;
     }
-    const targetMode: FidelityMode = model.anm_capable ? draftMode : 'precision';
-    if (!model.anm_capable && draftMode !== 'precision') {
-      toast('Modelo denso: aplicado en modo Precisión (CUDA exacto).');
+    const supportsModes =
+      model.anm_capable || (model.model_kind === 'dense' && draftCtx >= 65536);
+    const targetMode: FidelityMode = supportsModes ? draftMode : 'precision';
+    if (!supportsModes && draftMode !== 'precision') {
+      toast('Modelo denso sin PageKV: aplicado en modo Precisión (CUDA exacto).');
     }
     if (provKind !== 'local_anm') {
       try {
@@ -307,7 +311,11 @@ export function ModelSwitcherSheet({
 
   const handleSaveProfile = async () => {
     if (!selectedModel) return;
-    const effectiveMode: FidelityMode = selectedModel.anm_capable ? draftMode : 'precision';
+    const supportsModes =
+      selectedModel.anm_capable ||
+      Boolean(plan?.anm_active) ||
+      (selectedModel.model_kind === 'dense' && draftCtx >= 65536);
+    const effectiveMode: FidelityMode = supportsModes ? draftMode : 'precision';
     try {
       const saved = await api.saveProfile(selectedModel.id, effectiveMode, draftCtx);
       onProfileSaved(saved);
@@ -728,9 +736,14 @@ export function ModelSwitcherSheet({
                             <span className="text-[12px] font-medium text-[var(--muted)]">
                               Perfil ANM-v13.1
                             </span>
-                            {!selectedModel.anm_capable && (
+                            {!selectedModel.anm_capable && !(plan?.anm_active || draftCtx >= 65536) && (
                               <span className="mono text-[11px] text-[var(--subtle)]">
                                 Denso: Precisión
+                              </span>
+                            )}
+                            {!selectedModel.anm_capable && (plan?.anm_active || draftCtx >= 65536) && (
+                              <span className="mono text-[11px] text-[var(--subtle)]">
+                                PageKV v3: 4K / 2K
                               </span>
                             )}
                           </div>
@@ -740,10 +753,14 @@ export function ModelSwitcherSheet({
                             className="grid grid-cols-2 gap-1.5"
                           >
                             {MODES.map((m) => {
-                              const effectiveSelected = selectedModel.anm_capable
+                              const allowModes =
+                                selectedModel.anm_capable ||
+                                Boolean(plan?.anm_active) ||
+                                (selectedModel.model_kind === 'dense' && draftCtx >= 65536);
+                              const effectiveSelected = allowModes
                                 ? draftMode === m
                                 : m === 'precision';
-                              const lockedOut = !selectedModel.anm_capable && m !== 'precision';
+                              const lockedOut = !allowModes && m !== 'precision';
                               const meta = FIDELITY_META[m];
                               return (
                                 <button

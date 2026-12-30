@@ -1,0 +1,5 @@
+[A_anm_ctrl_ub512] warm=8.44 | HE pass=3/3 weighted=None median=None wall=Nones pp_avg=16.57 | draft acc=None | peak_tg3s=20.74
+    [ANM-Timing] per decode token (avg 32 tok): period=57.87 ms | copy=35.28 ms (sync=0.04 plan=0.51 upload=33.70 extra_sync=0.00) | copies=40.0 extra_syncs=0.00 | hot_up=4.62 MiB sh_up=52.29 MiB
+    [ANM-Timing] per decode token (avg 32 tok): period=55.82 ms | copy=30.20 ms (sync=0.13 plan=0.75 upload=27.65 extra_sync=0.00) | copies=40.0 extra_syncs=0.00 | hot_up=4.50 MiB sh_up=51.19 MiB
+
+=== PART B [B_anm_shadow_ub8]: Warm 3-prompt + HumanEval/30 (cache=3988 MiB) ===

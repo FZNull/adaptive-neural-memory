@@ -1,0 +1,304 @@
+{
+ "model": "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+ "cache_mib": 4288,
+ "cfg": "H_g_nobatchpromote",
+ "bin": "C:\\Users\\jhonz\\Desktop\\hipo\\_llama_src\\build\\bin",
+ "extra_args": [
+  "-ub",
+  "8"
+ ],
+ "part_b_server": {
+  "H_g_nobatchpromote": {
+   "config": "H_g_nobatchpromote",
+   "cache_mib": 4288,
+   "env": {
+    "LLAMA_MOE_CACHE_IN_GRAPH": "0",
+    "ANM_PROFILE": "exact",
+    "ANM_HOTSET": "1",
+    "ANM_CACHE_NO_EVICT_BATCH_GT": "8",
+    "ANM_SHADOW_AUTO": "1",
+    "ANM_SHADOW_VRAM_MIB": "1794",
+    "ANM_SHADOW_PROMOTE": "6",
+    "ANM_SHADOW_PROMOTE_W": "0.30",
+    "ANM_TIMING": "1",
+    "ANM_SHADOW_BATCH_PROMOTE": "0"
+   },
+   "warm_prompts": [
+    {
+     "prompt": "warmup_code",
+     "prompt_tps": 17.54,
+     "predicted_n": 192,
+     "decode_tps": 13.23,
+     "wall_s": 18.05
+    },
+    {
+     "prompt": "code_lru",
+     "prompt_tps": 25.29,
+     "predicted_n": 256,
+     "decode_tps": 16.71,
+     "wall_s": 17.21
+    },
+    {
+     "prompt": "reasoning_sys",
+     "prompt_tps": 27.75,
+     "predicted_n": 224,
+     "decode_tps": 14.81,
+     "wall_s": 16.92
+    }
+   ],
+   "humaneval": {
+    "n_total": 10,
+    "n_done": 10,
+    "n_passed": 9,
+    "pass_at_1_pct": 90.0,
+    "errors": {
+     "syntax": 0,
+     "assertion": 0,
+     "runtime": 1,
+     "timeout": 0
+    },
+    "problems": [
+     {
+      "task_id": "HumanEval/0",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 173,
+      "decode_tps": 17.39,
+      "wall_s": 15.95
+     },
+     {
+      "task_id": "HumanEval/1",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 208,
+      "decode_tps": 22.17,
+      "wall_s": 12.54
+     },
+     {
+      "task_id": "HumanEval/2",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 101,
+      "decode_tps": 23.1,
+      "wall_s": 6.96
+     },
+     {
+      "task_id": "HumanEval/3",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 157,
+      "decode_tps": 25.38,
+      "wall_s": 8.96
+     },
+     {
+      "task_id": "HumanEval/4",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 151,
+      "decode_tps": 26.3,
+      "wall_s": 8.16
+     },
+     {
+      "task_id": "HumanEval/5",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 144,
+      "decode_tps": 27.17,
+      "wall_s": 7.42
+     },
+     {
+      "task_id": "HumanEval/6",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 209,
+      "decode_tps": 29.12,
+      "wall_s": 10.01
+     },
+     {
+      "task_id": "HumanEval/7",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 112,
+      "decode_tps": 27.54,
+      "wall_s": 6.04
+     },
+     {
+      "task_id": "HumanEval/8",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 163,
+      "decode_tps": 30.47,
+      "wall_s": 7.54
+     },
+     {
+      "task_id": "HumanEval/9",
+      "passed": false,
+      "error_type": "runtime",
+      "error_detail": "rs\\jhonz\\AppData\\Local\\Temp\\anm_eval_j6q6zt_3\\eval_task.py\", line 26, in check | assert candidate([]) == [] | ~~~~~~~~~^^^^ | File \"C:\\Users\\jhonz\\AppData\\Local\\Temp\\anm_eval_j6q6z",
+      "predicted_n": 147,
+      "decode_tps": 27.91,
+      "wall_s": 7.22
+     }
+    ],
+    "wall_total_s": 93.54,
+    "total_gen_tokens": 1565,
+    "weighted_decode_tps": 25.08,
+    "median_decode_tps": 26.73,
+    "peak_problem_tps": 30.47
+   },
+   "error": null,
+   "startup_s": 19.83,
+   "vram_idle_mib": 7526,
+   "warm_avg_tps": 14.92,
+   "warm_last2_tps": 15.76,
+   "warm_peak_tps": 16.71,
+   "vram_peak_mib": 7610,
+   "peak_tg_3s": 31.95,
+   "hotset_preload": {
+    "hot": 1124,
+    "shadow": 1547,
+    "seconds": 11.76
+   },
+   "answers": [
+    {
+     "content": "```python\ndef merge_intervals(intervals: list[tuple[int, int]]) -> list[tuple[int, int]]:\n    \"\"\"Merge overlapping intervals and return a sorted list of non-overlapping intervals.\n\n    Args:\n        intervals: A list of tuples where each tuple represents an interval (start, end).\n\n    Returns:\n        A new list of merged, sorted, non-overlapping intervals.\n\n    Examples:\n        >>> merge_intervals([(1, 3), (2, 6), (8, 10), (15, 18)])\n        [(1, 6), (8, 10), (15, 18)]\n    \"\"\"\n    if not intervals:\n        return []\n\n    sorted_intervals = sorted(intervals, key=lambda x: x[0])\n    merged = [sorted_intervals[0]]\n\n    for start, end in sorted_intervals",
+     "predicted_n": 192,
+     "decode_tps": 13.228078459542477,
+     "prompt_n": 63,
+     "prompt_tps": 17.536905443232758,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "# O(1) Thread-Safe LRU Cache\n\n## Design\n\n- **Doubly-linked list** + **hash map** for O(1) `get`/`put`\n- **`threading.Lock`** guards every public method\n- **`stats()`** returns hit/miss/eviction counters (also O(1))\n\n```\n  head \u2190\u2192 [MRU] \u2190\u2192 ... \u2190\u2192 [LRU] \u2190\u2192 tail\n            \u2191                    \u2191\n          get/put            evict here\n```\n\n## Implementation\n\n```python\n\"\"\"\nThread-safe O(1) LRU Cache using only the Python standard library.\n\"\"\"\n\nimport threading\nfrom collections import OrderedDict\n\n\n# \u2500\u2500 internal node for the doubly-linked list \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\nclass _Node:\n    __slots__ = (\"key\", \"value\", \"prev\", \"next\")\n\n    def __init__(self, key=None, value=None):\n        self.key = key\n        self.value = value\n        self.prev = None\n        self.next = None\n\n\nclass LRUCache:\n    \"\"\"\n    Fixed-capacity LRU cache with O(1) get/put and thread-safe access",
+     "predicted_n": 256,
+     "decode_tps": 16.708866930452718,
+     "prompt_n": 48,
+     "prompt_tps": 25.294363151171762,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "\u2022 **Bandwidth bottleneck math:** PCIe 3.0 x8 delivers ~8 GB/s unidirectional. A single MoE forward pass on an oversized model requires shuttling expert weights (often 10\u201350 GB per expert) across the bus, creating multi-second latency per token\u2014making real-time inference impossible when experts don't fit in the 8 GB VRAM.\n\n\u2022 **Expert caching strategy:** Keeping a hot-cache of the most frequently activated experts resident in VRAM (e.g., LRU or frequency-based eviction) means many tokens skip the PCIe transfer entirely. This exploits the empirical Zipf-like distribution of expert activation, where a small subset of experts handles the majority of tokens, converting random I/O into mostly-local reads.\n\n\u2022 **2-bit shadow quantization:** Storing a 2-bit \"shadow\" copy of each expert's weights in the remaining VRAM budget acts as a low-fidelity fallback. When a cold expert must be fetched, the GPU can first produce a rough approximation from the shadow weights (avoiding a full PCIe round-trip), then optionally",
+     "predicted_n": 224,
+     "decode_tps": 14.810474738145162,
+     "prompt_n": 50,
+     "prompt_tps": 27.74993534265065,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List\n\n\ndef has_close_elements(numbers: List[float], threshold: float) -> bool:\n    \"\"\" Check if in given list of numbers, are any two numbers closer to each other than\n    given threshold.\n    >>> has_close_elements([1.0, 2.0, 3.0], 0.5)\n    False\n    >>> has_close_elements([1.0, 2.8, 3.0, 4.0, 5.0, 2.0], 0.3)\n    True\n    \"\"\"\n    for i in range(len(numbers)):\n        for j in range(i + 1, len(numbers)):\n            if abs(numbers[i] - numbers[j]) < threshold:\n                return True\n    return False\n```",
+     "predicted_n": 173,
+     "decode_tps": 17.388633636552687,
+     "prompt_n": 196,
+     "prompt_tps": 32.70168472072177,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List\n\n\ndef separate_paren_groups(paren_string: str) -> List[str]:\n    \"\"\" Input to this function is a string containing multiple groups of nested parentheses. Your goal is to\n    separate those group into separate strings and return the list of those.\n    Separate groups are balanced (each open brace is properly closed) and not nested within each other\n    Ignore any spaces in the input string.\n    >>> separate_paren_groups('( ) (( )) (( )( ))')\n    ['()', '(())', '(()())']\n    \"\"\"\n    result = []\n    depth = 0\n    current = []\n    for ch in paren_string:\n        if ch == '(':\n            depth += 1\n            current.append(ch)\n        elif ch == ')':\n            depth -= 1\n            current.append(ch)\n            if depth == 0:\n                result.append(''.join(current))\n                current = []\n    return result\n```",
+     "predicted_n": 208,
+     "decode_tps": 22.171702160134313,
+     "prompt_n": 136,
+     "prompt_tps": 43.49220674020474,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nimport math\n\n\ndef truncate_number(number: float) -> float:\n    \"\"\" Given a positive floating point number, it can be decomposed into\n    and integer part (largest integer smaller than given number) and decimals\n    (leftover part always smaller than 1).\n\n    Return the decimal part of the number.\n    >>> truncate_number(3.5)\n    0.5\n    \"\"\"\n    return number - math.floor(number)\n```",
+     "predicted_n": 101,
+     "decode_tps": 23.098630459101447,
+     "prompt_n": 105,
+     "prompt_tps": 43.211637017310586,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List\n\n\ndef below_zero(operations: List[int]) -> bool:\n    \"\"\" You're given a list of deposit and withdrawal operations on a bank account that starts with\n    zero balance. Your task is to detect if at any point the balance of account fallls below zero, and\n    at that point function should return True. Otherwise it should return False.\n    >>> below_zero([1, 2, 3])\n    False\n    >>> below_zero([1, 2, -4, 5])\n    True\n    \"\"\"\n    balance = 0\n    for op in operations:\n        balance += op\n        if balance < 0:\n            return True\n    return False\n```",
+     "predicted_n": 157,
+     "decode_tps": 25.376288883672657,
+     "prompt_n": 139,
+     "prompt_tps": 50.154776196038064,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List\n\n\ndef mean_absolute_deviation(numbers: List[float]) -> float:\n    \"\"\" For a given list of input numbers, calculate Mean Absolute Deviation\n    around the mean of this dataset.\n    Mean Absolute Deviation is the average absolute difference between each\n    element and a centerpoint (mean in this case):\n    MAD = average | x - x_mean |\n    >>> mean_absolute_deviation([1.0, 2.0, 3.0, 4.0])\n    1.0\n    \"\"\"\n    mean = sum(numbers) / len(numbers)\n    return sum(abs(x - mean) for x in numbers) / len(numbers)\n```",
+     "predicted_n": 151,
+     "decode_tps": 26.297026314732978,
+     "prompt_n": 138,
+     "prompt_tps": 57.34509655792291,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List\n\n\ndef intersperse(numbers: List[int], delimeter: int) -> List[int]:\n    \"\"\" Insert a number 'delimeter' between every two consecutive elements of input list `numbers'\n    >>> intersperse([], 4)\n    []\n    >>> intersperse([1, 2, 3], 4)\n    [1, 4, 2, 4, 3]\n    \"\"\"\n    if not numbers:\n        return []\n    result = [numbers[0]]\n    for num in numbers[1:]:\n        result.append(delimeter)\n        result.append(num)\n    return result\n```",
+     "predicted_n": 144,
+     "decode_tps": 27.173975009064325,
+     "prompt_n": 114,
+     "prompt_tps": 53.956068401149174,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List\n\n\ndef parse_nested_parens(paren_string: str) -> List[int]:\n    \"\"\" Input to this function is a string represented multiple groups for nested parentheses separated by spaces.\n    For each of the group, output the deepest level of nesting of parentheses.\n    E.g. (()()) has maximum two levels of nesting while ((())) has three.\n\n    >>> parse_nested_parens('(()()) ((())) () ((())()())')\n    [2, 3, 1, 3]\n    \"\"\"\n    groups = paren_string.split()\n    result = []\n    for group in groups:\n        max_depth = 0\n        current = 0\n        for ch in group:\n            if ch == '(':\n                current += 1\n                if current > max_depth:\n                    max_depth = current\n            elif ch == ')':\n                current -= 1\n        result.append(max_depth)\n    return result\n```",
+     "predicted_n": 209,
+     "decode_tps": 29.117110417962124,
+     "prompt_n": 134,
+     "prompt_tps": 47.98729124633022,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List\n\n\ndef filter_by_substring(strings: List[str], substring: str) -> List[str]:\n    \"\"\" Filter an input list of strings only for ones that contain given substring\n    >>> filter_by_substring([], 'a')\n    []\n    >>> filter_by_substring(['abc', 'bacd', 'cde', 'array'], 'a')\n    ['abc', 'bacd', 'array']\n    \"\"\"\n    return [s for s in strings if substring in s]\n```",
+     "predicted_n": 112,
+     "decode_tps": 27.53980245774129,
+     "prompt_n": 114,
+     "prompt_tps": 58.232252699371394,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List, Tuple\n\n\ndef sum_product(numbers: List[int]) -> Tuple[int, int]:\n    \"\"\" For a given list of integers, return a tuple consisting of a sum and a product of all the integers in a list.\n    Empty sum should be equal to 0 and empty product should be equal to 1.\n    >>> sum_product([])\n    (0, 1)\n    >>> sum_product([1, 2, 3, 4])\n    (10, 24)\n    \"\"\"\n    total_sum = 0\n    total_product = 1\n    for num in numbers:\n        total_sum += num\n        total_product *= num\n    return (total_sum, total_product)\n```",
+     "predicted_n": 163,
+     "decode_tps": 30.47375400908569,
+     "prompt_n": 136,
+     "prompt_tps": 61.808432942622225,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List, Tuple\n\n\ndef rolling_max(numbers: List[int]) -> List[int]:\n    \"\"\" From a given list of integers, generate a list of rolling maximum element found until given moment\n    in the sequence.\n    >>> rolling_max([1, 2, 3, 2, 3, 4, 2])\n    [1, 2, 3, 3, 3, 4, 4]\n    \"\"\"\n    result = []\n    current_max = numbers[0]\n    for num in numbers:\n        current_max = max(current_max, num)\n        result.append(current_max)\n    return result\n```",
+     "predicted_n": 147,
+     "decode_tps": 27.911942028808184,
+     "prompt_n": 120,
+     "prompt_tps": 61.14659028778133,
+     "draft_n": null,
+     "draft_n_accepted": null
+    }
+   ],
+   "draft_n_total": 0,
+   "draft_accepted_total": 0,
+   "draft_accept_rate": null,
+   "he_prompt_tps_avg": 51.0,
+   "timing_lines": [
+    "[ANM-Timing] per decode token (avg 32 tok): period=32.50 ms | copy=10.53 ms (sync=0.21 plan=0.47 upload=8.45 extra_sync=0.00) | copies=40.0 extra_syncs=0.00 | hot_up=1.10 MiB sh_up=32.61 MiB",
+    "[ANM-Timing] per decode token (avg 32 tok): period=96.92 ms | copy=46.87 ms (sync=0.30 plan=0.86 upload=43.55 extra_sync=1.06) | copies=59.5 extra_syncs=8.22 | hot_up=1.03 MiB sh_up=181.65 MiB",
+    "[ANM-Timing] per decode token (avg 32 tok): period=34.39 ms | copy=10.45 ms (sync=0.25 plan=0.57 upload=8.10 extra_sync=0.00) | copies=40.0 extra_syncs=0.00 | hot_up=0.90 MiB sh_up=35.44 MiB",
+    "[ANM-Timing] per decode token (avg 32 tok): period=38.70 ms | copy=15.69 ms (sync=0.16 plan=0.49 upload=13.65 extra_sync=0.00) | copies=40.0 extra_syncs=0.00 | hot_up=1.09 MiB sh_up=48.67 MiB",
+    "[ANM-Timing] per decode token (avg 32 tok): period=38.25 ms | copy=15.16 ms (sync=0.05 plan=0.51 upload=13.48 extra_sync=0.00) | copies=40.0 extra_syncs=0.00 | hot_up=1.46 MiB sh_up=32.73 MiB",
+    "[ANM-Timing] per decode token (avg 32 tok): period=32.45 ms | copy=9.76 ms (sync=0.03 plan=0.38 upload=8.43 extra_sync=0.00) | copies=40.0 extra_syncs=0.00 | hot_up=0.46 MiB sh_up=31.59 MiB"
+   ]
+  }
+ }
+}

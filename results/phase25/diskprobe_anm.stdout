@@ -1,0 +1,11 @@
+
+=== PART B [diskprobe_anm]: Warm 3-prompt + HumanEval/6 (cache=3988 MiB) ===
+  [diskprobe_anm] READY in 22.69s | VRAM=7686 MiB
+  [diskprobe_anm] warm:warmup_code    pp=   4.7 tg=  4.14 tok/s (59.7s)
+  [diskprobe_anm] warm:code_lru       pp=   7.9 tg= 10.16 tok/s (31.2s)
+  [diskprobe_anm] warm:reasoning_sys  pp=   7.4 tg= 12.91 tok/s (24.1s)
+  [diskprobe_anm] HE  5/6 | pass=5/5 (100.0%) | last=HumanEval/4 PASS 19.59 tok/s (14.6s)
+  [diskprobe_anm] HE  6/6 | pass=6/6 (100.0%) | last=HumanEval/5 PASS 19.33 tok/s (14.0s)
+[diskprobe_anm] warm=9.07 | HE pass=6/6 weighted=15.93 median=17.83 wall=107.86s pp_avg=17.07 | draft acc=None | peak_tg3s=18.76
+    [ANM-Timing] per decode token (avg 32 tok): period=55.78 ms | copy=28.09 ms (sync=0.08 plan=0.83 upload=25.29 extra_sync=0.00) | copies=40.0 extra_syncs=0.00 | hot_up=2.58 MiB sh_up=40.54 MiB
+    [ANM-Timing] per decode token (avg 32 tok): period=38.28 ms | copy=15.03 ms (sync=0.07 plan=0.72 upload=12.63 extra_sync=0.00) | copies=40.0 extra_syncs=0.00 | hot_up=1.71 MiB sh_up=29.75 MiB

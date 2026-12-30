@@ -1,0 +1,662 @@
+{
+ "model": "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+ "cache_mib": 3988,
+ "cfg": "FINAL_ctrl_phase24equiv",
+ "bin": "C:\\Users\\jhonz\\Desktop\\hipo\\_llama_src\\build\\bin",
+ "extra_args": [],
+ "part_b_server": {
+  "FINAL_ctrl_phase24equiv": {
+   "config": "FINAL_ctrl_phase24equiv",
+   "cache_mib": 3988,
+   "env": {
+    "LLAMA_MOE_CACHE_IN_GRAPH": "0",
+    "ANM_PROFILE": "exact",
+    "ANM_HOTSET": "1",
+    "ANM_CACHE_NO_EVICT_BATCH_GT": "8",
+    "ANM_SHADOW_AUTO": "1",
+    "ANM_SHADOW_VRAM_MIB": "1794",
+    "ANM_SHADOW_PROMOTE": "6",
+    "ANM_SHADOW_PROMOTE_W": "0.30",
+    "ANM_TIMING": "1",
+    "ANM_PREFETCH": "0",
+    "ANM_SHADOW_BATCH": "1"
+   },
+   "warm_prompts": [
+    {
+     "prompt": "warmup_code",
+     "prompt_tps": 4.65,
+     "predicted_n": 192,
+     "decode_tps": 3.57,
+     "wall_s": 67.15
+    },
+    {
+     "prompt": "code_lru",
+     "prompt_tps": 8.25,
+     "predicted_n": 256,
+     "decode_tps": 9.66,
+     "wall_s": 32.27
+    },
+    {
+     "prompt": "reasoning_sys",
+     "prompt_tps": 8.68,
+     "predicted_n": 224,
+     "decode_tps": 11.35,
+     "wall_s": 25.43
+    }
+   ],
+   "humaneval": {
+    "n_total": 30,
+    "n_done": 30,
+    "n_passed": 30,
+    "pass_at_1_pct": 100.0,
+    "errors": {
+     "syntax": 0,
+     "assertion": 0,
+     "runtime": 0,
+     "timeout": 0
+    },
+    "problems": [
+     {
+      "task_id": "HumanEval/0",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 173,
+      "decode_tps": 6.38,
+      "wall_s": 39.19
+     },
+     {
+      "task_id": "HumanEval/1",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 203,
+      "decode_tps": 8.96,
+      "wall_s": 30.41
+     },
+     {
+      "task_id": "HumanEval/2",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 96,
+      "decode_tps": 15.16,
+      "wall_s": 13.37
+     },
+     {
+      "task_id": "HumanEval/3",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 157,
+      "decode_tps": 19.29,
+      "wall_s": 14.8
+     },
+     {
+      "task_id": "HumanEval/4",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 151,
+      "decode_tps": 21.19,
+      "wall_s": 13.67
+     },
+     {
+      "task_id": "HumanEval/5",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 138,
+      "decode_tps": 24.65,
+      "wall_s": 17.01
+     },
+     {
+      "task_id": "HumanEval/6",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 206,
+      "decode_tps": 26.73,
+      "wall_s": 14.06
+     },
+     {
+      "task_id": "HumanEval/7",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 112,
+      "decode_tps": 26.82,
+      "wall_s": 10.09
+     },
+     {
+      "task_id": "HumanEval/8",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 143,
+      "decode_tps": 25.82,
+      "wall_s": 11.63
+     },
+     {
+      "task_id": "HumanEval/9",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 147,
+      "decode_tps": 28.65,
+      "wall_s": 11.1
+     },
+     {
+      "task_id": "HumanEval/10",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 204,
+      "decode_tps": 26.04,
+      "wall_s": 14.56
+     },
+     {
+      "task_id": "HumanEval/11",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 108,
+      "decode_tps": 26.76,
+      "wall_s": 9.95
+     },
+     {
+      "task_id": "HumanEval/12",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 156,
+      "decode_tps": 30.51,
+      "wall_s": 10.98
+     },
+     {
+      "task_id": "HumanEval/13",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 107,
+      "decode_tps": 27.88,
+      "wall_s": 12.41
+     },
+     {
+      "task_id": "HumanEval/14",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 84,
+      "decode_tps": 30.32,
+      "wall_s": 7.81
+     },
+     {
+      "task_id": "HumanEval/15",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 92,
+      "decode_tps": 31.01,
+      "wall_s": 8.31
+     },
+     {
+      "task_id": "HumanEval/16",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 81,
+      "decode_tps": 28.72,
+      "wall_s": 8.32
+     },
+     {
+      "task_id": "HumanEval/17",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 233,
+      "decode_tps": 26.74,
+      "wall_s": 15.48
+     },
+     {
+      "task_id": "HumanEval/18",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 150,
+      "decode_tps": 30.39,
+      "wall_s": 10.91
+     },
+     {
+      "task_id": "HumanEval/19",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 171,
+      "decode_tps": 30.18,
+      "wall_s": 11.67
+     },
+     {
+      "task_id": "HumanEval/20",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 271,
+      "decode_tps": 17.36,
+      "wall_s": 22.9
+     },
+     {
+      "task_id": "HumanEval/21",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 172,
+      "decode_tps": 20.18,
+      "wall_s": 15.92
+     },
+     {
+      "task_id": "HumanEval/22",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 112,
+      "decode_tps": 20.83,
+      "wall_s": 11.33
+     },
+     {
+      "task_id": "HumanEval/23",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 53,
+      "decode_tps": 23.69,
+      "wall_s": 7.01
+     },
+     {
+      "task_id": "HumanEval/24",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 86,
+      "decode_tps": 22.95,
+      "wall_s": 8.86
+     },
+     {
+      "task_id": "HumanEval/25",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 202,
+      "decode_tps": 25.5,
+      "wall_s": 14.52
+     },
+     {
+      "task_id": "HumanEval/26",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 119,
+      "decode_tps": 17.5,
+      "wall_s": 12.8
+     },
+     {
+      "task_id": "HumanEval/27",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 104,
+      "decode_tps": 26.69,
+      "wall_s": 9.27
+     },
+     {
+      "task_id": "HumanEval/28",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 70,
+      "decode_tps": 25.33,
+      "wall_s": 7.79
+     },
+     {
+      "task_id": "HumanEval/29",
+      "passed": true,
+      "error_type": "ok",
+      "error_detail": "",
+      "predicted_n": 107,
+      "decode_tps": 25.96,
+      "wall_s": 9.74
+     }
+    ],
+    "wall_total_s": 410.53,
+    "total_gen_tokens": 4208,
+    "weighted_decode_tps": 20.25,
+    "median_decode_tps": 25.89,
+    "peak_problem_tps": 31.01
+   },
+   "error": null,
+   "startup_s": 24.4,
+   "vram_idle_mib": 7573,
+   "warm_avg_tps": 8.19,
+   "warm_last2_tps": 10.5,
+   "warm_peak_tps": 11.35,
+   "vram_peak_mib": 7690,
+   "peak_tg_3s": 29.79,
+   "hotset_preload": {
+    "hot": 989,
+    "shadow": 1547,
+    "seconds": 11.92
+   },
+   "answers": [
+    {
+     "content": "```python\ndef merge_intervals(intervals: list[tuple[int, int]]) -> list[tuple[int, int]]:\n    \"\"\"Merge overlapping intervals and return a sorted list of non-overlapping intervals.\n\n    Args:\n        intervals: A list of tuples where each tuple represents an interval [start, end].\n\n    Returns:\n        A new list of merged, non-overlapping intervals sorted by start time.\n\n    Raises:\n        ValueError: If any interval is invalid (start > end).\n    \"\"\"\n    if not intervals:\n        return []\n\n    for start, end in intervals:\n        if start > end:\n            raise ValueError(f\"Invalid interval: ({start}, {end})\")\n\n    sorted_intervals = sorted(intervals, key=lambda x: x[0])\n    merged = [sorted_intervals[0]]\n\n    for start, end in sorted_intervals[1:]:\n        if",
+     "predicted_n": 192,
+     "decode_tps": 3.5652724099583923,
+     "prompt_n": 63,
+     "prompt_tps": 4.652510284078586,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "# O(1) Thread-Safe LRU Cache\n\n## Design\n\n| Component | Purpose |\n|-----------|---------|\n| **Doubly-linked list** | Maintains recency order (head = MRU, tail = LRU) |\n| **Hash map** | O(1) key \u2192 node lookup |\n| **`threading.Lock`** | Guards all mutations for thread safety |\n| **Stats dict** | Tracks hits, misses, evictions |\n\n```\n  HEAD \u2190\u2192 [A] \u2190\u2192 [B] \u2190\u2192 [C] \u2190\u2192 TAIL\n  (MRU)              (LRU)\n  + map: {A\u2192node, B\u2192node, C\u2192node}\n```\n\n## Implementation\n\n```python\n\"\"\"\nThread-safe O(1) LRU Cache using only the Python standard library.\n\nData structures:\n  - Doubly-linked list for O(1) recency reordering\n  - Dict (hash map) for O(1) key lookup\n  - threading.Lock for thread safety\n\"\"\"\n\nimport threading\nfrom typing import Any, Optional\n\n\nclass _Node:\n    \"\"\"Doubly-linked list node.\"\"\"\n    __slots__",
+     "predicted_n": 256,
+     "decode_tps": 9.657643360046375,
+     "prompt_n": 48,
+     "prompt_tps": 8.252686249374172,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "- **Bandwidth bottleneck:** PCIe 3.0 x8 delivers ~7.88 GB/s unidirectional, so shuttling a 14B-parameter expert (~28 GB at FP16) across the bus takes seconds per token\u2014far too slow for interactive inference when the expert doesn't fit in the 8 GB VRAM.\n\n- **Expert caching:** Keeping a hot-set of frequently-activated experts resident in VRAM (an LRU/LFU cache) eliminates repeated transfers; only cold experts need to be swapped in, and prefetching the next likely expert during current-token compute hides latency behind useful work.\n\n- **2-bit shadow quantization:** Storing a 2-bit \"shadow\" copy of every expert in VRAM (~3.5 GB for a 14B expert) lets the router run its gating function locally\u2014deciding which experts to activate\u2014without any host\u2192device transfer, since routing only needs coarse weight signals.\n\n- **Selective full-precision fetch:** Only the experts selected by the on-device router are fetched at full (or ",
+     "predicted_n": 224,
+     "decode_tps": 11.35305217643865,
+     "prompt_n": 50,
+     "prompt_tps": 8.67935009026524,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List\n\n\ndef has_close_elements(numbers: List[float], threshold: float) -> bool:\n    \"\"\" Check if in given list of numbers, are any two numbers closer to each other than\n    given threshold.\n    >>> has_close_elements([1.0, 2.0, 3.0], 0.5)\n    False\n    >>> has_close_elements([1.0, 2.8, 3.0, 4.0, 5.0, 2.0], 0.3)\n    True\n    \"\"\"\n    for i in range(len(numbers)):\n        for j in range(i + 1, len(numbers)):\n            if abs(numbers[i] - numbers[j]) < threshold:\n                return True\n    return False\n```",
+     "predicted_n": 173,
+     "decode_tps": 6.37673198714095,
+     "prompt_n": 196,
+     "prompt_tps": 16.127245945273014,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List\n\n\ndef separate_paren_groups(paren_string: str) -> List[str]:\n    \"\"\" Input to this function is a string containing multiple groups of nested parentheses. Your goal is to\n    separate those group into separate strings and return the list of those.\n    Separate groups are balanced (each open brace is properly closed) and not nested within each other\n    Ignore any spaces in the input string.\n    >>> separate_paren_groups('( ) (( )) (( )( ))')\n    ['()', '(())', '(()())']\n    \"\"\"\n    result = []\n    depth = 0\n    current = \"\"\n\n    for char in paren_string:\n        if char == '(':\n            depth += 1\n            current += char\n        elif char == ')':\n            depth -= 1\n            current += char\n            if depth == 0:\n                result.append(current)\n                current = \"\"\n\n    return result\n```",
+     "predicted_n": 203,
+     "decode_tps": 8.957413397000145,
+     "prompt_n": 136,
+     "prompt_tps": 17.578529170858264,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\ndef truncate_number(number: float) -> float:\n    \"\"\" Given a positive floating point number, it can be decomposed into\n    and integer part (largest integer smaller than given number) and decimals\n    (leftover part always smaller than 1).\n\n    Return the decimal part of the number.\n    >>> truncate_number(3.5)\n    0.5\n    \"\"\"\n    return number % 1\n```",
+     "predicted_n": 96,
+     "decode_tps": 15.156016029002553,
+     "prompt_n": 105,
+     "prompt_tps": 14.97164584158259,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List\n\n\ndef below_zero(operations: List[int]) -> bool:\n    \"\"\" You're given a list of deposit and withdrawal operations on a bank account that starts with\n    zero balance. Your task is to detect if at any point the balance of account fallls below zero, and\n    at that point function should return True. Otherwise it should return False.\n    >>> below_zero([1, 2, 3])\n    False\n    >>> below_zero([1, 2, -4, 5])\n    True\n    \"\"\"\n    balance = 0\n    for op in operations:\n        balance += op\n        if balance < 0:\n            return True\n    return False\n```",
+     "predicted_n": 157,
+     "decode_tps": 19.29019501645231,
+     "prompt_n": 139,
+     "prompt_tps": 20.786659929196748,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List\n\n\ndef mean_absolute_deviation(numbers: List[float]) -> float:\n    \"\"\" For a given list of input numbers, calculate Mean Absolute Deviation\n    around the mean of this dataset.\n    Mean Absolute Deviation is the average absolute difference between each\n    element and a centerpoint (mean in this case):\n    MAD = average | x - x_mean |\n    >>> mean_absolute_deviation([1.0, 2.0, 3.0, 4.0])\n    1.0\n    \"\"\"\n    mean = sum(numbers) / len(numbers)\n    return sum(abs(x - mean) for x in numbers) / len(numbers)\n```",
+     "predicted_n": 151,
+     "decode_tps": 21.191148824449275,
+     "prompt_n": 138,
+     "prompt_tps": 21.02705267459539,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List\n\n\ndef intersperse(numbers: List[int], delimeter: int) -> List[int]:\n    \"\"\" Insert a number 'delimeter' between every two consecutive elements of input list `numbers'\n    >>> intersperse([], 4)\n    []\n    >>> intersperse([1, 2, 3], 4)\n    [1, 4, 2, 4, 3]\n    \"\"\"\n    result = []\n    for i, num in enumerate(numbers):\n        if i > 0:\n            result.append(delimeter)\n        result.append(num)\n    return result\n```",
+     "predicted_n": 138,
+     "decode_tps": 24.64816986439189,
+     "prompt_n": 114,
+     "prompt_tps": 10.114924171341492,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List\n\n\ndef parse_nested_parens(paren_string: str) -> List[int]:\n    \"\"\" Input to this function is a string represented multiple groups for nested parentheses separated by spaces.\n    For each of the group, output the deepest level of nesting of parentheses.\n    E.g. (()()) has maximum two levels of nesting while ((())) has three.\n\n    >>> parse_nested_parens('(()()) ((())) () ((())()())')\n    [2, 3, 1, 3]\n    \"\"\"\n    groups = paren_string.split()\n    result = []\n    for group in groups:\n        max_depth = 0\n        current = 0\n        for ch in group:\n            if ch == '(':\n                current += 1\n                max_depth = max(max_depth, current)\n            elif ch == ')':\n                current -= 1\n        result.append(max_depth)\n    return result\n```",
+     "predicted_n": 206,
+     "decode_tps": 26.733281657682546,
+     "prompt_n": 134,
+     "prompt_tps": 21.069136011335825,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List\n\n\ndef filter_by_substring(strings: List[str], substring: str) -> List[str]:\n    \"\"\" Filter an input list of strings only for ones that contain given substring\n    >>> filter_by_substring([], 'a')\n    []\n    >>> filter_by_substring(['abc', 'bacd', 'cde', 'array'], 'a')\n    ['abc', 'bacd', 'array']\n    \"\"\"\n    return [s for s in strings if substring in s]\n```",
+     "predicted_n": 112,
+     "decode_tps": 26.816672529290567,
+     "prompt_n": 114,
+     "prompt_tps": 19.267190982143372,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List, Tuple\nfrom functools import reduce\nimport operator\n\n\ndef sum_product(numbers: List[int]) -> Tuple[int, int]:\n    \"\"\" For a given list of integers, return a tuple consisting of a sum and a product of all the integers in a list.\n    Empty sum should be equal to 0 and empty product should be equal to 1.\n    >>> sum_product([])\n    (0, 1)\n    >>> sum_product([1, 2, 3, 4])\n    (10, 24)\n    \"\"\"\n    return sum(numbers), reduce(operator.mul, numbers, 1)\n```",
+     "predicted_n": 143,
+     "decode_tps": 25.819533822861995,
+     "prompt_n": 136,
+     "prompt_tps": 22.21555029714932,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List, Tuple\n\n\ndef rolling_max(numbers: List[int]) -> List[int]:\n    \"\"\" From a given list of integers, generate a list of rolling maximum element found until given moment\n    in the sequence.\n    >>> rolling_max([1, 2, 3, 2, 3, 4, 2])\n    [1, 2, 3, 3, 3, 4, 4]\n    \"\"\"\n    result = []\n    current_max = float('-inf')\n    for num in numbers:\n        current_max = max(current_max, num)\n        result.append(current_max)\n    return result\n```",
+     "predicted_n": 147,
+     "decode_tps": 28.64575055986746,
+     "prompt_n": 120,
+     "prompt_tps": 20.035419282054125,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\ndef is_palindrome(string: str) -> bool:\n    \"\"\" Test if given string is a palindrome \"\"\"\n    return string == string[::-1]\n\n\ndef make_palindrome(string: str) -> str:\n    \"\"\" Find the shortest palindrome that begins with a supplied string.\n    Algorithm idea is simple:\n    - Find the longest postfix of supplied string that is a palindrome.\n    - Append to the end of the string reverse of a string prefix that comes before the palindromic suffix.\n    >>> make_palindrome('')\n    ''\n    >>> make_palindrome('cat')\n    'catac'\n    >>> make_palindrome('cata')\n    'catac'\n    \"\"\"\n    if not string:\n        return ''\n\n    for i in range(len(string)):\n        if is_palindrome(string[i:]):\n            return string + string[:i][::-1]\n\n    return string + string[::-1]\n```",
+     "predicted_n": 204,
+     "decode_tps": 26.044553378247997,
+     "prompt_n": 170,
+     "prompt_tps": 25.31452553431518,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\ndef string_xor(a: str, b: str) -> str:\n    \"\"\" Input are two strings a and b consisting only of 1s and 0s.\n    Perform binary XOR on these inputs and return result also as a string.\n    >>> string_xor('010', '110')\n    '100'\n    \"\"\"\n    return ''.join('1' if x != y else '0' for x, y in zip(a, b))\n```",
+     "predicted_n": 108,
+     "decode_tps": 26.75891071726885,
+     "prompt_n": 103,
+     "prompt_tps": 17.4182412277594,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List, Optional\n\n\ndef longest(strings: List[str]) -> Optional[str]:\n    \"\"\" Out of list of strings, return the longest one. Return the first one in case of multiple\n    strings of the same length. Return None in case the input list is empty.\n    >>> longest([])\n    None\n    >>> longest(['a', 'b', 'c'])\n    'a'\n    >>> longest(['a', 'bb', 'ccc'])\n    'ccc'\n    \"\"\"\n    if not strings:\n        return None\n    result = strings[0]\n    for s in strings:\n        if len(s) > len(result):\n            result = s\n    return result\n```",
+     "predicted_n": 156,
+     "decode_tps": 30.513643043529193,
+     "prompt_n": 125,
+     "prompt_tps": 21.240239685059922,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\ndef greatest_common_divisor(a: int, b: int) -> int:\n    \"\"\" Return a greatest common divisor of two integers a and b\n    >>> greatest_common_divisor(3, 5)\n    1\n    >>> greatest_common_divisor(25, 15)\n    5\n    \"\"\"\n    a, b = abs(a), abs(b)\n    while b:\n        a, b = b, a % b\n    return a\n```",
+     "predicted_n": 107,
+     "decode_tps": 27.878369304758177,
+     "prompt_n": 91,
+     "prompt_tps": 10.5842518661141,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List\n\n\ndef all_prefixes(string: str) -> List[str]:\n    \"\"\" Return list of all prefixes from shortest to longest of the input string\n    >>> all_prefixes('abc')\n    ['a', 'ab', 'abc']\n    \"\"\"\n    return [string[:i] for i in range(1, len(string) + 1)]\n```",
+     "predicted_n": 84,
+     "decode_tps": 30.318571476580182,
+     "prompt_n": 78,
+     "prompt_tps": 15.419289016583447,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\ndef string_sequence(n: int) -> str:\n    \"\"\" Return a string containing space-delimited numbers starting from 0 upto n inclusive.\n    >>> string_sequence(0)\n    '0'\n    >>> string_sequence(5)\n    '0 1 2 3 4 5'\n    \"\"\"\n    return ' '.join(str(i) for i in range(n + 1))\n```",
+     "predicted_n": 92,
+     "decode_tps": 31.00816400660917,
+     "prompt_n": 90,
+     "prompt_tps": 16.782656578922587,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\ndef count_distinct_characters(string: str) -> int:\n    \"\"\" Given a string, find out how many distinct characters (regardless of case) does it consist of\n    >>> count_distinct_characters('xyzXYZ')\n    3\n    >>> count_distinct_characters('Jerry')\n    4\n    \"\"\"\n    return len(set(string.lower()))\n```",
+     "predicted_n": 81,
+     "decode_tps": 28.72075598773911,
+     "prompt_n": 89,
+     "prompt_tps": 16.16421975492863,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List\n\n\ndef parse_music(music_string: str) -> List[int]:\n    \"\"\" Input to this function is a string representing musical notes in a special ASCII format.\n    Your task is to parse this string and return list of integers corresponding to how many beats does each\n    not last.\n\n    Here is a legend:\n    'o' - whole note, lasts four beats\n    'o|' - half note, lasts two beats\n    '.|' - quater note, lasts one beat\n\n    >>> parse_music('o o| .| o| o| .| .| .| .| o o')\n    [4, 2, 1, 2, 2, 1, 1, 1, 1, 4, 4]\n    \"\"\"\n    note_map = {\n        'o': 4,\n        'o|': 2,\n        '.|': 1,\n    }\n    tokens = music_string.split()\n    return [note_map[t] for t in tokens]\n```",
+     "predicted_n": 233,
+     "decode_tps": 26.735971221031804,
+     "prompt_n": 194,
+     "prompt_tps": 28.594801347198374,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\ndef how_many_times(string: str, substring: str) -> int:\n    \"\"\" Find how many times a given substring can be found in the original string. Count overlaping cases.\n    >>> how_many_times('', 'a')\n    0\n    >>> how_many_times('aaa', 'a')\n    3\n    >>> how_many_times('aaaa', 'aa')\n    3\n    \"\"\"\n    count = 0\n    start = 0\n    while True:\n        index = string.find(substring, start)\n        if index == -1:\n            break\n        count += 1\n        start = index + 1\n    return count\n```",
+     "predicted_n": 150,
+     "decode_tps": 30.387177508430913,
+     "prompt_n": 109,
+     "prompt_tps": 18.23323621207696,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List\n\n\ndef sort_numbers(numbers: str) -> str:\n    \"\"\" Input is a space-delimited string of numberals from 'zero' to 'nine'.\n    Valid choices are 'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight' and 'nine'.\n    Return the string with numbers sorted from smallest to largest\n    >>> sort_numbers('three one five')\n    'one three five'\n    \"\"\"\n    order = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']\n    words = numbers.split()\n    words.sort(key=lambda w: order.index(w))\n    return ' '.join(words)\n```",
+     "predicted_n": 171,
+     "decode_tps": 30.182134981254233,
+     "prompt_n": 126,
+     "prompt_tps": 20.920498618499927,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List, Tuple\n\n\ndef find_closest_elements(numbers: List[float]) -> Tuple[float, float]:\n    \"\"\" From a supplied list of numbers (of length at least two) select and return two that are the closest to each\n    other and return them in order (smaller number, larger number).\n    >>> find_closest_elements([1.0, 2.0, 3.0, 4.0, 5.0, 2.2])\n    (2.0, 2.2)\n    >>> find_closest_elements([1.0, 2.0, 3.0, 4.0, 5.0, 2.0])\n    (2.0, 2.0)\n    \"\"\"\n    sorted_numbers = sorted(numbers)\n    min_diff = float('inf')\n    closest_pair = (sorted_numbers[0], sorted_numbers[1])\n    for i in range(len(sorted_numbers) - 1):\n        diff = sorted_numbers[i + 1] - sorted_numbers[i]\n        if diff < min_diff:\n            min_diff = diff\n            closest_pair = (sorted_numbers[i], sorted_numbers[i + 1])\n    return closest_pair\n```",
+     "predicted_n": 271,
+     "decode_tps": 17.36442611761466,
+     "prompt_n": 188,
+     "prompt_tps": 25.78429163350482,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List\n\n\ndef rescale_to_unit(numbers: List[float]) -> List[float]:\n    \"\"\" Given list of numbers (of at least two elements), apply a linear transform to that list,\n    such that the smallest number will become 0 and the largest will become 1\n    >>> rescale_to_unit([1.0, 2.0, 3.0, 4.0, 5.0])\n    [0.0, 0.25, 0.5, 0.75, 1.0]\n    \"\"\"\n    min_val = min(numbers)\n    max_val = max(numbers)\n    range_val = max_val - min_val\n    return [(x - min_val) / range_val for x in numbers]\n```",
+     "predicted_n": 172,
+     "decode_tps": 20.181801444120016,
+     "prompt_n": 145,
+     "prompt_tps": 19.61121642559748,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List, Any\n\n\ndef filter_integers(values: List[Any]) -> List[int]:\n    \"\"\" Filter given list of any python values only for integers\n    >>> filter_integers(['a', 3.14, 5])\n    [5]\n    >>> filter_integers([1, 2, 3, 'abc', {}, []])\n    [1, 2, 3]\n    \"\"\"\n    return [v for v in values if isinstance(v, int)]\n```",
+     "predicted_n": 112,
+     "decode_tps": 20.826258346920433,
+     "prompt_n": 113,
+     "prompt_tps": 18.9647559311435,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\ndef strlen(string: str) -> int:\n    \"\"\" Return length of given string\n    >>> strlen('')\n    0\n    >>> strlen('abc')\n    3\n    \"\"\"\n    return len(string)\n```",
+     "predicted_n": 53,
+     "decode_tps": 23.694566106928107,
+     "prompt_n": 63,
+     "prompt_tps": 13.097359115034314,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\ndef largest_divisor(n: int) -> int:\n    \"\"\" For a given number n, find the largest number that divides n evenly, smaller than n\n    >>> largest_divisor(15)\n    5\n    \"\"\"\n    for i in range(n - 1, 0, -1):\n        if n % i == 0:\n            return i\n```",
+     "predicted_n": 86,
+     "decode_tps": 22.949849448987614,
+     "prompt_n": 71,
+     "prompt_tps": 13.803741513858274,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List\n\n\ndef factorize(n: int) -> List[int]:\n    \"\"\" Return list of prime factors of given integer in the order from smallest to largest.\n    Each of the factors should be listed number of times corresponding to how many times it appeares in factorization.\n    Input number should be equal to the product of all factors\n    >>> factorize(8)\n    [2, 2, 2]\n    >>> factorize(25)\n    [5, 5]\n    >>> factorize(70)\n    [2, 5, 7]\n    \"\"\"\n    factors = []\n    d = 2\n    while d * d <= n:\n        while n % d == 0:\n            factors.append(d)\n            n //= d\n        d += 1\n    if n > 1:\n        factors.append(n)\n    return factors\n```",
+     "predicted_n": 202,
+     "decode_tps": 25.497014185473144,
+     "prompt_n": 153,
+     "prompt_tps": 23.11391929284097,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List\n\n\ndef remove_duplicates(numbers: List[int]) -> List[int]:\n    \"\"\" From a list of integers, remove all elements that occur more than once.\n    Keep order of elements left the same as in the input.\n    >>> remove_duplicates([1, 2, 3, 2, 4])\n    [1, 3, 4]\n    \"\"\"\n    from collections import Counter\n    counts = Counter(numbers)\n    return [n for n in numbers if counts[n] == 1]\n```",
+     "predicted_n": 119,
+     "decode_tps": 17.50106192884246,
+     "prompt_n": 105,
+     "prompt_tps": 17.364415747772103,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\ndef flip_case(string: str) -> str:\n    \"\"\" For a given string, flip lowercase characters to uppercase and uppercase to lowercase.\n    >>> flip_case('Hello')\n    'hELLO'\n    \"\"\"\n    result = \"\"\n    for c in string:\n        if c.islower():\n            result += c.upper()\n        elif c.isupper():\n            result += c.lower()\n        else:\n            result += c\n    return result\n```",
+     "predicted_n": 104,
+     "decode_tps": 26.692837741495673,
+     "prompt_n": 67,
+     "prompt_tps": 12.492285547544332,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List\n\n\ndef concatenate(strings: List[str]) -> str:\n    \"\"\" Concatenate list of strings into a single string\n    >>> concatenate([])\n    ''\n    >>> concatenate(['a', 'b', 'c'])\n    'abc'\n    \"\"\"\n    return ''.join(strings)\n```",
+     "predicted_n": 70,
+     "decode_tps": 25.33102882157117,
+     "prompt_n": 79,
+     "prompt_tps": 15.692855460060887,
+     "draft_n": null,
+     "draft_n_accepted": null
+    },
+    {
+     "content": "```python\nfrom typing import List\n\n\ndef filter_by_prefix(strings: List[str], prefix: str) -> List[str]:\n    \"\"\" Filter an input list of strings only for ones that start with a given prefix.\n    >>> filter_by_prefix([], 'a')\n    []\n    >>> filter_by_prefix(['abc', 'bcd', 'cde', 'array'], 'a')\n    ['abc', 'array']\n    \"\"\"\n    return [s for s in strings if s.startswith(prefix)]\n```",
+     "predicted_n": 107,
+     "decode_tps": 25.955734209363847,
+     "prompt_n": 109,
+     "prompt_tps": 19.282776252748018,
+     "draft_n": null,
+     "draft_n_accepted": null
+    }
+   ],
+   "draft_n_total": 0,
+   "draft_accepted_total": 0,
+   "draft_accept_rate": null,
+   "he_prompt_tps_avg": 18.44,
+   "timing_lines": [
+    "[ANM-Timing] per decode token (avg 32 tok): period=37.05 ms | copy=14.51 ms (sync=0.07 plan=0.55 upload=12.47 extra_sync=0.00) | copies=40.0 extra_syncs=0.00 | hot_up=0.52 MiB sh_up=36.33 MiB",
+    "[ANM-Timing] per decode token (avg 32 tok): period=201.56 ms | copy=21.33 ms (sync=0.17 plan=0.74 upload=18.41 extra_sync=0.00) | copies=41.2 extra_syncs=0.00 | hot_up=7.20 MiB sh_up=38.21 MiB",
+    "[ANM-Timing] per decode token (avg 32 tok): period=37.08 ms | copy=13.05 ms (sync=0.23 plan=0.61 upload=10.41 extra_sync=0.00) | copies=40.0 extra_syncs=0.00 | hot_up=0.33 MiB sh_up=35.19 MiB",
+    "[ANM-Timing] per decode token (avg 32 tok): period=218.42 ms | copy=16.06 ms (sync=0.18 plan=0.69 upload=13.30 extra_sync=0.00) | copies=41.2 extra_syncs=0.00 | hot_up=4.99 MiB sh_up=30.55 MiB",
+    "[ANM-Timing] per decode token (avg 32 tok): period=41.74 ms | copy=16.10 ms (sync=0.15 plan=0.83 upload=13.04 extra_sync=0.00) | copies=40.0 extra_syncs=0.00 | hot_up=1.61 MiB sh_up=43.84 MiB",
+    "[ANM-Timing] per decode token (avg 32 tok): period=38.75 ms | copy=13.63 ms (sync=0.07 plan=0.67 upload=11.25 extra_sync=0.00) | copies=40.0 extra_syncs=0.00 | hot_up=0.73 MiB sh_up=38.51 MiB"
+   ]
+  }
+ }
+}

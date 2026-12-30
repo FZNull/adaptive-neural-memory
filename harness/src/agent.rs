@@ -444,15 +444,16 @@ fn dedup_step_tool_calls(calls: Vec<(String, String, Value)>) -> Vec<(String, St
 fn should_attach_tools(
     tools_mode: ToolsMode,
     provider_enable_tools: bool,
-    active_fragile_local: bool,
+    _active_fragile_local: bool,
     prompt: &str,
 ) -> bool {
     match tools_mode {
         ToolsMode::Off => false,
         ToolsMode::On => true,
-        ToolsMode::Auto => {
-            provider_enable_tools && (!active_fragile_local || prompt_mentions_tool_intent(prompt))
-        }
+        // In Auto mode, only inject the ~1,400-token JSON tool schemas when the prompt
+        // actually mentions workspace/files/shell/hardware/models (avoids massive cold prefill
+        // delays on plain chat turns like "hola" or pasted code debugging on large MoE models).
+        ToolsMode::Auto => provider_enable_tools && prompt_mentions_tool_intent(prompt),
     }
 }
 
@@ -1293,6 +1294,8 @@ mod tests {
         assert!(!should_attach_tools(ToolsMode::Off, true, false, "lista archivos"));
         assert!(should_attach_tools(ToolsMode::On, false, true, "hola"));
         assert!(!should_attach_tools(ToolsMode::Auto, true, true, "cuanto es 2+2"));
+        assert!(!should_attach_tools(ToolsMode::Auto, true, false, "hola"));
+        assert!(should_attach_tools(ToolsMode::Auto, true, false, "lista archivos del repo"));
         assert!(should_attach_tools(ToolsMode::Auto, true, true, "lista archivos del repo"));
     }
 
