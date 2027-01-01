@@ -1,0 +1,207 @@
+[
+  {
+    "name": "S1_64k_bal_lora_dry_t0",
+    "ctx": 65536,
+    "cache_mib": 3500,
+    "cpu_fallback": 1,
+    "use_lora": true,
+    "temp": 0.0,
+    "dry": 0.8,
+    "boot_s": 7.33,
+    "hola": {
+      "tps": 16.7,
+      "n": 15,
+      "loop": false,
+      "preview": "¡Hola! ¿Cómo estás? ¿En qué puedo ayudarte hoy?"
+    },
+    "cyber": {
+      "tps": 40.1,
+      "pp_tps": 28.0,
+      "n": 768,
+      "loop": true,
+      "findings_hit": "3/5"
+    },
+    "tool_call": {
+      "tps": 34.1,
+      "ok": true
+    },
+    "sec_py": {
+      "tps": 36.8,
+      "n": 329,
+      "loop": false,
+      "exec_ok": false,
+      "exec_msg": "ssert validate_token(SECRET, valid_token) is True\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError"
+    },
+    "sec_py2": {
+      "tps": 43.0,
+      "n": 428,
+      "loop": false,
+      "exec_ok": false
+    },
+    "vram_peak_mib": 7626
+  },
+  {
+    "name": "S2_64k_bal_nolora_dry_t0",
+    "ctx": 65536,
+    "cache_mib": 3500,
+    "cpu_fallback": 1,
+    "use_lora": false,
+    "temp": 0.0,
+    "dry": 0.8,
+    "boot_s": 7.57,
+    "hola": {
+      "tps": 34.6,
+      "n": 17,
+      "loop": false,
+      "preview": "¡Hola! ¿Cómo estás? ¿En qué puedo ayudarte hoy? 😊"
+    },
+    "cyber": {
+      "tps": 45.5,
+      "pp_tps": 34.6,
+      "n": 768,
+      "loop": false,
+      "findings_hit": "4/5"
+    },
+    "tool_call": {
+      "tps": 37.8,
+      "ok": true
+    },
+    "sec_py": {
+      "tps": 43.2,
+      "n": 524,
+      "loop": false,
+      "exec_ok": false,
+      "exec_msg": "ola\", secret), secret) is True\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError"
+    },
+    "sec_py2": {
+      "tps": 45.8,
+      "n": 484,
+      "loop": false,
+      "exec_ok": true
+    },
+    "vram_peak_mib": 7646
+  },
+  {
+    "name": "S3_64k_bal_lora_dry_t02",
+    "ctx": 65536,
+    "cache_mib": 3500,
+    "cpu_fallback": 1,
+    "use_lora": true,
+    "temp": 0.2,
+    "dry": 0.8,
+    "boot_s": 11.36,
+    "hola": {
+      "tps": 35.4,
+      "n": 17,
+      "loop": false,
+      "preview": "¡Hola! ¿Cómo estás? ¿En qué puedo ayudarte hoy? 😊"
+    },
+    "cyber": {
+      "tps": 43.5,
+      "pp_tps": 32.4,
+      "n": 768,
+      "loop": false,
+      "findings_hit": "5/5"
+    },
+    "tool_call": {
+      "tps": 37.5,
+      "ok": true
+    },
+    "sec_py": {
+      "tps": 45.7,
+      "n": 286,
+      "loop": false,
+      "exec_ok": true,
+      "exec_msg": "ok"
+    },
+    "sec_py2": {
+      "tps": 43.4,
+      "n": 265,
+      "loop": false,
+      "exec_ok": false
+    },
+    "vram_peak_mib": 7631
+  },
+  {
+    "name": "S4_64k_fast_lora_dry_t0",
+    "ctx": 65536,
+    "cache_mib": 3550,
+    "cpu_fallback": 0,
+    "use_lora": true,
+    "temp": 0.0,
+    "dry": 0.8,
+    "boot_s": 8.09,
+    "hola": {
+      "tps": 32.3,
+      "n": 14,
+      "loop": false,
+      "preview": "¡Hola! ¿Cómo estás? ¿En qué puedo ayudarte?"
+    },
+    "cyber": {
+      "tps": 51.5,
+      "pp_tps": 39.2,
+      "n": 768,
+      "loop": false,
+      "findings_hit": "5/5"
+    },
+    "tool_call": {
+      "tps": 50.7,
+      "ok": true
+    },
+    "sec_py": {
+      "tps": 58.1,
+      "n": 266,
+      "loop": false,
+      "exec_ok": false,
+      "exec_msg": "token}\"\n                ^^^^^^^^^^^^^\nAttributeError: 'bytes' object has no attribute 'encode'. Did you mean: 'decode'?"
+    },
+    "sec_py2": {
+      "tps": 65.5,
+      "n": 368,
+      "loop": false,
+      "exec_ok": false
+    },
+    "vram_peak_mib": 7738
+  },
+  {
+    "name": "S5_64k_fast_u16_dry_t0",
+    "ctx": 65536,
+    "cache_mib": 3550,
+    "cpu_fallback": 0,
+    "use_lora": true,
+    "temp": 0.0,
+    "dry": 0.8,
+    "boot_s": 12.38,
+    "hola": {
+      "tps": 37.5,
+      "n": 15,
+      "loop": false,
+      "preview": "¡Hola! ¿Cómo estás? ¿En qué te puedo ayudar?"
+    },
+    "cyber": {
+      "tps": 46.9,
+      "pp_tps": 31.7,
+      "n": 768,
+      "loop": false,
+      "findings_hit": "5/5"
+    },
+    "tool_call": {
+      "tps": 43.6,
+      "ok": true
+    },
+    "sec_py": {
+      "tps": 54.4,
+      "n": 442,
+      "loop": false,
+      "exec_ok": false,
+      "exec_msg": "\"),\n                    ^^^^^^^^^^^^^\nAttributeError: 'bytes' object has no attribute 'encode'. Did you mean: 'decode'?"
+    },
+    "sec_py2": {
+      "tps": 63.5,
+      "n": 768,
+      "loop": true,
+      "exec_ok": false
+    },
+    "vram_peak_mib": 7841
+  }
+]

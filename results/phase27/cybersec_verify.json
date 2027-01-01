@@ -1,0 +1,174 @@
+[
+  {
+    "name": "C1_64k_fast_lora_dry",
+    "ctx": 65536,
+    "cache_mib": 3500,
+    "cpu_fallback": 0,
+    "use_lora": true,
+    "boot_s": 7.99,
+    "hola": {
+      "tps": 59.6,
+      "n": 256,
+      "loop": true,
+      "preview": "¡Hola! ¿Cómo está?\n\nPregíame que leches, ¿qué está?\n\n¿Cómo está?\n\n¿Cómo está?\n\n¿Qué es?\n\n¿Qué es?\n\n¿Qué es?\n\n¿Qué es?\n\n¿Qué está?\n\n¿Qué es?\n\n¿Qué está?\n\n¿Qué es"
+    },
+    "cyber": {
+      "tps": 44.1,
+      "pp_tps": 49.4,
+      "n": 768,
+      "loop": false,
+      "findings_hit": "3/5"
+    },
+    "tool_call": {
+      "tps": 48.4,
+      "ok": true,
+      "calls": [
+        {
+          "type": "function",
+          "function": {
+            "name": "http_probe",
+            "arguments": "{\"method\":\"HEAD\",\"url\":\"http://10.10.42.15:8080/api/v1/user?id=1\"}"
+          },
+          "id": "3dUIV6Mn1R5hJWukjNX99PmkVGh6UlvV"
+        }
+      ]
+    },
+    "sec_py": {
+      "tps": 47.8,
+      "n": 667,
+      "loop": false,
+      "exec_ok": false,
+      "exec_msg": "assert validate(\"hello\") is True   # token correcto (key=\"secret\")\n           ^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError"
+    },
+    "vram_peak_mib": 7663
+  },
+  {
+    "name": "C2_64k_bal_lora_dry",
+    "ctx": 65536,
+    "cache_mib": 3500,
+    "cpu_fallback": 1,
+    "use_lora": true,
+    "boot_s": 8.35,
+    "hola": {
+      "tps": 21.2,
+      "n": 18,
+      "loop": false,
+      "preview": "¡Hola! ¿Cómo estás? ¿En qué te puedo ayudar hoy? 😊"
+    },
+    "cyber": {
+      "tps": 33.2,
+      "pp_tps": 48.7,
+      "n": 768,
+      "loop": false,
+      "findings_hit": "3/5"
+    },
+    "tool_call": {
+      "tps": 30.5,
+      "ok": true,
+      "calls": [
+        {
+          "type": "function",
+          "function": {
+            "name": "http_probe",
+            "arguments": "{\"url\":\"http://10.10.43.15:8080/api/vi/user?id=1\",\"method\":\"HEAD\"}"
+          },
+          "id": "jB4m0wLrBrvR39cg9W8JEmWUuDehVa8r"
+        }
+      ]
+    },
+    "sec_py": {
+      "tps": 38.7,
+      "n": 385,
+      "loop": false,
+      "exec_ok": true,
+      "exec_msg": "ok"
+    },
+    "vram_peak_mib": 7671
+  },
+  {
+    "name": "C3_128k_fast_lora_dry",
+    "ctx": 131072,
+    "cache_mib": 2850,
+    "cpu_fallback": 0,
+    "use_lora": true,
+    "boot_s": 7.6,
+    "hola": {
+      "tps": 33.3,
+      "n": 44,
+      "loop": false,
+      "preview": "¡Hola! ¿Cómo estás? ¿En qué te puedo ayudar? ¿O tal vez solo me lo decías para que respondiera como chatbot?\n\nSi es así, decime de qué se trata."
+    },
+    "cyber": {
+      "tps": 42.7,
+      "pp_tps": 42.4,
+      "n": 768,
+      "loop": true,
+      "findings_hit": "5/5"
+    },
+    "tool_call": {
+      "tps": 41.4,
+      "ok": true,
+      "calls": [
+        {
+          "type": "function",
+          "function": {
+            "name": "http_probe",
+            "arguments": "{\"url\":\"http://10.10.4215.15:8080/api/v1user?id=1\",\"method\":\"HEAD\"}"
+          },
+          "id": "eFeUg8jDE5MC8Z1osNdRzdRBJnQVmFgj"
+        }
+      ]
+    },
+    "sec_py": {
+      "tps": 42.4,
+      "n": 469,
+      "loop": false,
+      "exec_ok": false,
+      "exec_msg": ".sha256)\n           ^^^^\nUnboundLocalError: cannot access local variable 'hmac' where it is not associated with a value"
+    },
+    "vram_peak_mib": 7873
+  },
+  {
+    "name": "C4_128k_bal_lora_dry",
+    "ctx": 131072,
+    "cache_mib": 2850,
+    "cpu_fallback": 1,
+    "use_lora": true,
+    "boot_s": 7.12,
+    "hola": {
+      "tps": 18.5,
+      "n": 17,
+      "loop": false,
+      "preview": "¡Hola! ¿Cómo estás? ¿En qué puedo ayudarte hoy? 😊"
+    },
+    "cyber": {
+      "tps": 32.9,
+      "pp_tps": 43.3,
+      "n": 768,
+      "loop": false,
+      "findings_hit": "2/5"
+    },
+    "tool_call": {
+      "tps": 24.0,
+      "ok": true,
+      "calls": [
+        {
+          "type": "function",
+          "function": {
+            "name": "http_probe",
+            "arguments": "{\"url\":\"http://10.10.44.15:8080/api/v2/user?id=1\",\"method\":\"HEAD\"}"
+          },
+          "id": "H7RYToekTjEohI1FMSJzqM3UyhaUF4l1"
+        }
+      ]
+    },
+    "sec_py": {
+      "tps": 36.4,
+      "n": 768,
+      "loop": false,
+      "exec_ok": false,
+      "exec_msg": "missing needle/assert (len=2737)"
+    },
+    "vram_peak_mib": 7819
+  }
+]

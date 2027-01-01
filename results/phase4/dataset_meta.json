@@ -1,9 +1,0 @@
-{
-  "train_verified_count": 48,
-  "holdout_domain_count": 12,
-  "holdout_general_count": 6,
-  "star_db_counts": {
-    "systems": 48
-  },
-  "jsonl_path": "C:\\Users\\jhonz\\Desktop\\hipo\\results\\phase4\\star_train.jsonl"
-}

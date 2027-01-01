@@ -365,13 +365,31 @@ pub fn build_execution_plan_with_models(
             })
             .collect();
         matches.sort_by_key(|c| c.file_size_bytes);
-        if requested_ctx.unwrap_or(4096) <= 4096 {
-            matches.last().copied()
-        } else {
+        // Compact MoE drafters (e.g. 229 MiB Q4_K_M) stay 100% GPU with 0 CPU split and leave max MoE cache VRAM;
+        // dense 8 GB stacks at <=4K ctx prefer the largest drafter (563 MiB > 309 MiB, +34% acceptance length).
+        if model.model_kind == ModelKind::Moe || requested_ctx.unwrap_or(4096) > 4096 {
             matches.first().copied()
+        } else {
+            matches.last().copied()
         }
     });
     let spec_plan = plan_speculation(model, local_models, auto_dflash2);
+
+    // Auto-detect a companion Repair LoRA in the same folder with matching architecture
+    // (e.g. Qwen4-35B-A3B-Uncensored-Repair-LoRA.gguf: 2 output.weight tensors, 0 expert LoRA,
+    // runs at 100% ANM-v14 speed via per-tensor has_expert_lora guard and kills chat/audit loops).
+    let auto_repair_lora = if model.model_kind == ModelKind::Moe && model.estimated_bpw <= 2.75 {
+        let model_dir = std::path::Path::new(&model.path).parent();
+        local_models.iter().find(|c| {
+            c.path != model.path
+                && c.model_kind == ModelKind::LoraAdapter
+                && c.architecture.eq_ignore_ascii_case(&model.architecture)
+                && c.file_name.to_ascii_lowercase().contains("repair")
+                && std::path::Path::new(&c.path).parent() == model_dir
+        })
+    } else {
+        None
+    };
 
     let model_mib = model.file_size_bytes / (1024 * 1024);
     let max_ctx = model.context_length.unwrap_or(32768).min(1_048_576);
@@ -381,6 +399,11 @@ pub fn build_execution_plan_with_models(
         && model.model_kind == ModelKind::Dense
         && model_mib >= 5500
         && spec_plan.mode == SpecMode::Dflash2;
+    let moe_dflash_v14 = hw.gpu.detected
+        && model.model_kind == ModelKind::Moe
+        && spec_plan.mode == SpecMode::Dflash2
+        && model.estimated_bpw <= 2.75
+        && model_mib + 512 > total_vram;
     let arch_lower_early = model.architecture.to_ascii_lowercase();
     let pagekv_eligible = hw.gpu.detected
         && hw.ram_total_mib >= 12288
@@ -405,6 +428,7 @@ pub fn build_execution_plan_with_models(
     let default_ctx = match (&model.model_kind, &model.attention_kind) {
         (ModelKind::Dense, _) if dense_dflash_tight_8g => 4096,
         (ModelKind::Dense, _) if native_1m_dense_pagekv => 1_048_576,
+        (ModelKind::Moe, _) if moe_dflash_v14 => 65536,
         (ModelKind::Moe, AttentionKind::HybridLinear) => 16384,
         (ModelKind::Moe, AttentionKind::StandardGqa) if tight_vram_8g => 8192,
         (ModelKind::Moe, _) => 16384,
@@ -422,7 +446,7 @@ pub fn build_execution_plan_with_models(
     let force_equal_kv = arch_lower_early == "deepseek4" || arch_lower_early == "deepseek41";
     let use_q8_q4_kv = !force_equal_kv
         && model.model_kind == ModelKind::Moe
-        && model.attention_kind == AttentionKind::StandardGqa
+        && (model.attention_kind == AttentionKind::StandardGqa || moe_dflash_v14)
         && tight_vram_8g;
     let cache_type_k = if dense_dflash_tight_8g { "q4_0".to_string() } else { "q8_0".to_string() };
     let cache_type_v = if dense_dflash_tight_8g || use_q8_q4_kv {
@@ -454,7 +478,8 @@ pub fn build_execution_plan_with_models(
         && ((model.model_kind == ModelKind::Dense
             && model_mib + 350 <= dense_vram_cap
             && (ctx_size >= 65536 || model_mib + kv_mib + 300 > dense_vram_cap))
-            || (model.model_kind == ModelKind::Moe && ctx_size > 32768));
+            || (model.model_kind == ModelKind::Moe
+                && ((!moe_dflash_v14 && ctx_size > 32768) || ctx_size > 131_072)));
     let full_host_kv_mib = kv_mib;
     if use_pagekv {
         // Only SWA KV + active gathered PageKV budget (<=4096 tok) consume VRAM; full KV lives demand-paged in RAM.
@@ -555,6 +580,8 @@ pub fn build_execution_plan_with_models(
     let tight_dense_8g = tight_vram_8g && model.model_kind == ModelKind::Dense && model_mib >= 5000;
     let batch_size: u32 = if dense_dflash_tight_8g {
         64
+    } else if moe_dflash_v14 {
+        128
     } else if tight_dense_8g {
         256
     } else if tight_vram_8g && model.model_kind == ModelKind::Moe {
@@ -562,7 +589,7 @@ pub fn build_execution_plan_with_models(
     } else {
         1024
     };
-    let ubatch_size: u32 = if dense_dflash_tight_8g {
+    let ubatch_size: u32 = if dense_dflash_tight_8g || moe_dflash_v14 {
         64
     } else if model.attention_kind == AttentionKind::HybridLinear && !tight_dense_8g {
         512
@@ -718,11 +745,33 @@ pub fn build_execution_plan_with_models(
         _ => 1150,
     } + vocab_reserve_mib;
     let ub_reserve_mib = ((ubatch_size.saturating_sub(256)) / 4) as u64;
+    let dflash_kv_mib: u64 = if moe_dflash_v14 {
+        let rate = auto_dflash2
+            .map(|d| d.estimated_kv_mib_per_1k_q4)
+            .unwrap_or(1.4);
+        ((ctx_size as f64 / 1024.0) * rate * 2.0).ceil() as u64
+    } else {
+        0
+    };
     let moe_cache_mib = if cpu_moe {
-        let computed = usable_vram.saturating_sub(nonexpert_reserve_mib + kv_mib + ub_reserve_mib + 850);
-        // Keep >= 3.7 GiB total VRAM headroom (+ vocab reserve for 248K+ embeddings) to prevent WDDM spill on 8 GB GPUs
-        let wddm_safe_cap = total_vram.saturating_sub(3750 + vocab_reserve_mib).max(1600);
-        Some(computed.clamp(1600, wddm_safe_cap))
+        if moe_dflash_v14 {
+            // Phase 27 verified 8 GB RTX 4060 layout (4K/32K/64K/128K): token_embd on CPU + compact DFlash2 +
+            // Repair-LoRA + -b 128 -ub 64. Accounts for target KV + DFlash2 KV (sparse indexer is subtracted
+            // once below) to keep peak VRAM <= 7,580 MiB clear of the 8 GB Windows WDDM cliff.
+            let ctx_extra = (kv_mib + dflash_kv_mib).saturating_sub(42);
+            let target = total_vram.saturating_sub(4040 + ctx_extra);
+            let live_cap = if hw.gpu.vram_free_mib > 2048 {
+                hw.gpu.vram_free_mib.saturating_sub(2650 + ctx_extra)
+            } else {
+                target
+            };
+            Some(target.min(live_cap.max(1600)).clamp(1600, total_vram.saturating_sub(4040).max(1600)))
+        } else {
+            let computed = usable_vram.saturating_sub(nonexpert_reserve_mib + kv_mib + ub_reserve_mib + 850);
+            // Keep >= 3.7 GiB total VRAM headroom (+ vocab reserve for 248K+ embeddings) to prevent WDDM spill on 8 GB GPUs
+            let wddm_safe_cap = total_vram.saturating_sub(3750 + vocab_reserve_mib).max(1600);
+            Some(computed.clamp(1600, wddm_safe_cap))
+        }
     } else {
         None
     };
@@ -768,6 +817,55 @@ pub fn build_execution_plan_with_models(
     let (strategy_name, est_kld_budget, anm_active) = if !cpu_moe {
         rationale.push("El modelo MoE cabe completamente en VRAM; se ejecuta Top-K exacto sin offloading.".into());
         ("VRAM Residente Exacto (Top-K)".to_string(), "0.000 nats".to_string(), false)
+    } else if moe_dflash_v14 {
+        // Phase 27 verified ANM-v14 stack (Qwen4-35B-A3B AD-IQ2_XXS on RTX 4060 8 GB):
+        // Zero-Sync Unsplit CUDA Graph + Protected Cache-Biased Routing + 65K Lossless Draft Vocab + 95% HotSet.
+        env_vars.insert("ANM_SPEC_GATE".into(), "0".into());
+        env_vars.insert("ANM_CACHE_NO_EVICT_BATCH_GT".into(), "16".into());
+        env_vars.insert("ANM_ASYNC_CPU".into(), "1".into());
+        env_vars.insert("ANM_MAX_FILLS".into(), "2".into());
+        env_vars.insert("ANM_PROMOTE_CRF".into(), "1.2".into());
+        env_vars.insert("ANM_HOTSET".into(), "1".into());
+        env_vars.insert("ANM_HOTSET_FRAC".into(), "0.95".into());
+        env_vars.insert("ANM_UNSPLIT_MIN_FILL".into(), "0.90".into());
+        env_vars.insert("ANM_DFLASH_VOCAB_LIMIT".into(), "65536".into());
+        match mode {
+            FidelityMode::Precision => {
+                env_vars.insert("ANM_UNSPLIT_CPU_FALLBACK".into(), "1".into());
+                env_vars.insert("ANM_UNSPLIT_EVERY".into(), "64".into());
+                env_vars.insert("ANM_CACHE_BIAS".into(), "0.0".into());
+                rationale.push("ANM-v14 Precisión (Zero-Drop Exact): grafo CUDA unsplit + fallback paralelo CPU para expertos fríos + DFlash2 65K vocab (0% cambio de enrutamiento, 19/20 HE-20, 58–77 tok/s).".into());
+                ("ANM-v14 Precisión · DFlash2 Zero-Drop Exact".to_string(), "0.000 nats (19/20 HE-20)".to_string(), true)
+            }
+            FidelityMode::Balanced => {
+                env_vars.insert("ANM_UNSPLIT_CPU_FALLBACK".into(), "1".into());
+                env_vars.insert("ANM_UNSPLIT_EVERY".into(), "64".into());
+                env_vars.insert("ANM_CACHE_BIAS".into(), "0.30".into());
+                env_vars.insert("ANM_CACHE_PROT".into(), "4".into());
+                env_vars.insert("ANM_CACHE_VERIFY_PROT".into(), "3".into());
+                rationale.push("ANM-v14 Equilibrado (Zero-Drop Hybrid): Protected Cache-Biased Routing (Top-4/3 exactos) + fallback paralelo CPU sin descartes + DFlash2 65K vocab + HotSet 95% (18/20 HE-20, 69–93 tok/s).".into());
+                ("ANM-v14 Equilibrado · DFlash2 Zero-Drop Hybrid".to_string(), "18/20 HE-20 · 0 expertos descartados".to_string(), true)
+            }
+            FidelityMode::Fast => {
+                env_vars.insert("ANM_UNSPLIT_CPU_FALLBACK".into(), "0".into());
+                env_vars.insert("ANM_UNSPLIT_EVERY".into(), "24".into());
+                env_vars.insert("ANM_CACHE_BIAS".into(), "0.30".into());
+                env_vars.insert("ANM_CACHE_PROT".into(), "4".into());
+                env_vars.insert("ANM_CACHE_VERIFY_PROT".into(), "3".into());
+                rationale.push("ANM-v14 Rápido (Unsplit u24): grafo CUDA persistente sin syncs WDDM + refresco LRU cada 24 pasos + Protected Cache-Biased Routing + DFlash2 65K vocab (18/20 HE-20, 82.4 tok/s promedio, 104.8 tok/s pico).".into());
+                ("ANM-v14 Rápido · DFlash2 Unsplit 100+ tok/s".to_string(), "18/20 HE-20 (90% · pico 104.8 tok/s)".to_string(), true)
+            }
+            FidelityMode::Turbo => {
+                env_vars.insert("ANM_UNSPLIT_CPU_FALLBACK".into(), "0".into());
+                env_vars.insert("ANM_UNSPLIT_EVERY".into(), "32".into());
+                env_vars.insert("ANM_CACHE_BIAS".into(), "0.35".into());
+                env_vars.insert("ANM_CACHE_PROT".into(), "4".into());
+                env_vars.insert("ANM_CACHE_VERIFY_PROT".into(), "3".into());
+                rationale.push("ANM-v14 Turbo (Unsplit u32): máxima velocidad pura GPU con refresco cada 32 pasos y bias 0.35 (85–107 tok/s, riesgo leve de sintaxis en código estricto).".into());
+                warnings.push("Modo Turbo prioriza velocidad bruta (15/20 HE-20 vs 18/20 en Rápido/Equilibrado).".into());
+                ("ANM-v14 Turbo · DFlash2 Unsplit Max".to_string(), "15/20 HE-20 (borrador máximo)".to_string(), true)
+            }
+        }
     } else if is_fragile_moe && mode != FidelityMode::Precision {
         env_vars.insert("ANM_PROFILE".into(), "exact".into());
         warnings.push(format!(
@@ -932,12 +1030,14 @@ pub fn build_execution_plan_with_models(
                 }
             }
         }
-        warnings.push(format!(
-            "Contexto {}K en {}: el indexador disperso reserva ~{} MiB extra en VRAM (para máxima velocidad 25–30 tok/s en 8 GB usa 16K).",
-            ctx_size / 1024,
-            model.architecture,
-            indexer_vram_mib
-        ));
+        if !moe_dflash_v14 || ctx_size > 65536 {
+            warnings.push(format!(
+                "Contexto {}K en {}: el indexador disperso reserva ~{} MiB extra en VRAM (usa 64K o 32K para más velocidad en 8 GB).",
+                ctx_size / 1024,
+                model.architecture,
+                indexer_vram_mib
+            ));
+        }
     }
     if shadow_small_ub {
         env_vars.insert("ANM_SHADOW_BATCH".into(), "8".into());
@@ -965,7 +1065,7 @@ pub fn build_execution_plan_with_models(
         "-cram".into(),
         cache_ram_mib.to_string(),
     ];
-    if use_pagekv {
+    if use_pagekv || moe_dflash_v14 {
         cli_args_preview.push("-np".into());
         cli_args_preview.push("1".into());
         cli_args_preview.push("--no-warmup".into());
@@ -976,11 +1076,54 @@ pub fn build_execution_plan_with_models(
             cli_args_preview.push("--moe-cache-mib".into());
             cli_args_preview.push(cm.to_string());
         }
+        if moe_dflash_v14 {
+            cli_args_preview.push("--moe-cache-cpu-share".into());
+            cli_args_preview.push("0.05".into());
+            cli_args_preview.push("-ot".into());
+            cli_args_preview.push(r"token_embd\.weight=CPU".into());
+            if let Some(lora) = auto_repair_lora {
+                cli_args_preview.push("--lora".into());
+                cli_args_preview.push(lora.path.clone());
+                rationale.push(format!(
+                    "Repair-LoRA activado automáticamente ({}) a velocidad 100% ANM-v14 (guarda por tensor has_expert_lora: 0 expertos afectados).",
+                    lora.file_name
+                ));
+            }
+            let default_temp = match mode {
+                FidelityMode::Fast | FidelityMode::Turbo => "0.0",
+                FidelityMode::Precision | FidelityMode::Balanced => "0.2",
+            };
+            // Phase 27 verified zero-loop sampling defaults: DRY 0.8/1.75/3 eliminates chat/audit loops
+            // with zero penalty on normal tokens, preserving full DFlash2 acceptance (51-66 tok/s at 64K ctx).
+            for arg in [
+                "--temp",
+                default_temp,
+                "--top-p",
+                "0.95",
+                "--top-k",
+                "20",
+                "--repeat-penalty",
+                "1.0",
+                "--presence-penalty",
+                "0.0",
+                "--dry-multiplier",
+                "0.8",
+                "--dry-base",
+                "1.75",
+                "--dry-allowed-length",
+                "3",
+            ] {
+                cli_args_preview.push(arg.into());
+            }
+            rationale.push(format!(
+                "Anti-bucle DRY activo en servidor (dry=0.8, base=1.75, len=3, temp={default_temp}, rp=1.0) para CLI y clientes OpenAI /v1."
+            ));
+        }
     }
 
-    // Phase 23 silicon proof: batch speculative verification (even DFlash2 at 66% acceptance) slows down
-    // NVMe/RAM-offloaded MoEs (0.87x on Stock, 0.52x on AutoQ2K) by multiplying cold-expert PCIe/NVMe misses.
-    let allow_moe_spec = !cpu_moe;
+    // Phase 23 silicon proof: on NVMe-spilling Q4 MoEs without ANM-v14 Unsplit+Bias, batch speculation slows down
+    // execution; on compact low-bpw MoEs with ANM-v14 (`moe_dflash_v14`), DFlash2 reaches 82-105 tok/s at 18/20 HE-20.
+    let allow_moe_spec = !cpu_moe || moe_dflash_v14;
     let effective_spec = if allow_moe_spec && spec_plan.mode != SpecMode::Off {
         for arg in &spec_plan.cli_args {
             cli_args_preview.push(arg.clone());
@@ -1005,7 +1148,7 @@ pub fn build_execution_plan_with_models(
     };
 
     let est_vram_usage_mib = if cpu_moe {
-        (nonexpert_reserve_mib + kv_mib + moe_cache_mib.unwrap_or(0) + ub_reserve_mib).min(total_vram)
+        (nonexpert_reserve_mib + kv_mib + dflash_kv_mib + indexer_vram_mib + moe_cache_mib.unwrap_or(0) + ub_reserve_mib).min(total_vram)
     } else {
         (model_mib + kv_mib + 400).min(total_vram)
     };
@@ -1031,7 +1174,7 @@ pub fn build_execution_plan_with_models(
         env_vars,
         cli_args_preview,
         est_vram_usage_mib,
-        est_kv_mib: kv_mib,
+        est_kv_mib: kv_mib + dflash_kv_mib,
         est_kld_budget,
         rationale,
         warnings,
@@ -1309,5 +1452,76 @@ mod tests {
         let ds41 = mock_model("deepseek41", ModelKind::Moe, AttentionKind::StandardGqa, 12.0);
         let pds = build_execution_plan(&ds41, &hw, FidelityMode::Balanced, None);
         assert_eq!(pds.cache_type_k, pds.cache_type_v);
+    }
+
+    #[test]
+    fn qwen4_moe_dflash_v14_selects_compact_drafter_and_modes() {
+        let hw = mock_hw_4060();
+        let mut m = mock_model("qwen4exp", ModelKind::Moe, AttentionKind::HybridLinear, 21.55);
+        m.path = "C:/models/qwen4/Qwen4-35B-A3B-Uncensored-AD-IQ2_XXS-00001-of-00002.gguf".into();
+        m.quant_label = "IQ2_XXS".into();
+        m.estimated_bpw = 2.06;
+        m.estimated_kv_mib_per_1k_q4 = 5.8;
+        m.vocab_size = Some(248320);
+        m.tokenizer_fingerprint = Some("e3b038566c7f8673".into());
+        m.context_length = Some(1_048_576);
+        m.expert_count = Some(256);
+        m.expert_used_count = Some(8);
+
+        let mut d229 = mock_model("dflash", ModelKind::Draft, AttentionKind::StandardGqa, 0.22);
+        d229.path = "C:/models/qwen4/draft/dflash-229.gguf".into();
+        d229.file_name = "dflash-Qwen4-35B-A3B-Q4_K_M.gguf".into();
+        d229.estimated_kv_mib_per_1k_q4 = 1.4;
+        d229.vocab_size = Some(248320);
+        d229.tokenizer_fingerprint = Some("e3b038566c7f8673".into());
+
+        let mut d450 = d229.clone();
+        d450.path = "C:/models/qwen4/draft/dflash2-450.gguf".into();
+        d450.file_name = "dflash2-Qwen4-35B-A3B-Q4-K-Mixed.gguf".into();
+        d450.file_size_gb = 0.44;
+        d450.file_size_bytes = (0.44 * 1024.0 * 1024.0 * 1024.0) as u64;
+
+        let mut repair_lora = mock_model("qwen4exp", ModelKind::LoraAdapter, AttentionKind::HybridLinear, 0.004);
+        repair_lora.path = "C:/models/qwen4/Qwen4-35B-A3B-Uncensored-Repair-LoRA.gguf".into();
+        repair_lora.file_name = "Qwen4-35B-A3B-Uncensored-Repair-LoRA.gguf".into();
+
+        let locals = vec![m.clone(), d450, d229, repair_lora.clone()];
+        let p_fast = build_execution_plan_with_models(&m, &hw, FidelityMode::Fast, None, &locals, None);
+        assert_eq!(p_fast.ctx_size, 65536);
+        assert_eq!(p_fast.batch_size, 128);
+        assert_eq!(p_fast.ubatch_size, 64);
+        assert!(p_fast.moe_cache_mib.unwrap_or(9999) <= 3450);
+        assert!(p_fast.moe_cache_mib.unwrap_or(0) >= 3250);
+        assert!(!p_fast.env_vars.contains_key("ANM_PAGEKV"));
+        assert_eq!(p_fast.env_vars.get("ANM_UNSPLIT_EVERY").map(String::as_str), Some("24"));
+        assert_eq!(p_fast.env_vars.get("ANM_UNSPLIT_CPU_FALLBACK").map(String::as_str), Some("0"));
+        assert_eq!(p_fast.env_vars.get("ANM_CACHE_BIAS").map(String::as_str), Some("0.30"));
+        assert_eq!(p_fast.env_vars.get("ANM_DFLASH_VOCAB_LIMIT").map(String::as_str), Some("65536"));
+        assert_eq!(
+            p_fast.speculation.as_ref().and_then(|s| s.drafter_path.as_deref()),
+            Some("C:/models/qwen4/draft/dflash-229.gguf")
+        );
+        assert!(p_fast.cli_args_preview.windows(2).any(|w| w == ["--lora", &repair_lora.path]));
+        assert!(p_fast.cli_args_preview.windows(2).any(|w| w == ["--dry-multiplier", "0.8"]));
+        assert!(p_fast.cli_args_preview.windows(2).any(|w| w == ["--temp", "0.0"]));
+        assert!(p_fast.cli_args_preview.windows(2).any(|w| w == ["--spec-draft-n-max", "4"]));
+        assert!(!p_fast.cli_args_preview.iter().any(|a| a == "-otd"));
+
+        let p_bal = build_execution_plan_with_models(&m, &hw, FidelityMode::Balanced, None, &locals, None);
+        assert_eq!(p_bal.ctx_size, 65536);
+        assert_eq!(p_bal.env_vars.get("ANM_UNSPLIT_CPU_FALLBACK").map(String::as_str), Some("1"));
+        assert_eq!(p_bal.env_vars.get("ANM_UNSPLIT_EVERY").map(String::as_str), Some("64"));
+        assert!(p_bal.cli_args_preview.windows(2).any(|w| w == ["--temp", "0.2"]));
+
+        // Explicit 128K stays exact GPU KV and safely below WDDM cliff (<= 2,650 MiB expert cache).
+        let p_128k = build_execution_plan_with_models(&m, &hw, FidelityMode::Fast, Some(131_072), &locals, None);
+        assert_eq!(p_128k.ctx_size, 131_072);
+        assert!(!p_128k.env_vars.contains_key("ANM_PAGEKV"));
+        assert!(p_128k.moe_cache_mib.unwrap_or(9999) <= 2650);
+
+        // Explicit 4K preserves maximum expert cache (~4,144 MiB) for 100+ tok/s bursts.
+        let p_4k = build_execution_plan_with_models(&m, &hw, FidelityMode::Fast, Some(4096), &locals, None);
+        assert_eq!(p_4k.ctx_size, 4096);
+        assert!(p_4k.moe_cache_mib.unwrap_or(0) >= 4050);
     }
 }

@@ -1,16 +1,11 @@
-//! Shared library root for `anm-cli` (CLI/web) and `ANM-Harness` (zero-console Windows desktop app).
+//! Library root for `anm-cli`: model scanning, hardware probe, execution planner, speculation planner,
+//! HF downloader and the managed `llama-server` runtime.
 
-pub mod agent;
-pub mod api;
-pub mod desktop;
 pub mod gguf;
 pub mod hardware;
 pub mod hf;
 pub mod planner;
-pub mod plugins;
-pub mod profiles;
 pub mod runtime;
-pub mod sessions;
 pub mod speculation;
 
 use std::path::PathBuf;

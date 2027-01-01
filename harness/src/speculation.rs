@@ -177,36 +177,48 @@ pub fn plan_speculation(
 
     if let Some(d) = dflash2 {
         if same_vocab(target, d) {
-            // Parallel one-shot DFlash2 must NEVER be throttled by ANM_SPEC_GATE, and n_max=11
-            // (batch=12, p_min=0) crosses ggml-cuda's MMQ tiled threshold (81.3 ms/step vs 94.7 ms at n=7)
-            // while holding ~96% CUDA graph reuse. Offloading selector lookup tables frees ~80 MiB VRAM.
             let mut df_env = BTreeMap::new();
             df_env.insert("ANM_SPEC_GATE".to_string(), "0".to_string());
+            let is_moe = target.model_kind == ModelKind::Moe;
+            let n_max = if is_moe { "4" } else { "11" };
+            let offload_selector = !is_moe || d.file_size_bytes > 300 * 1024 * 1024;
+            let mut cli_args = vec![
+                "--spec-type".into(),
+                "draft-dflash".into(),
+                "-md".into(),
+                d.path.clone(),
+                "-ngld".into(),
+                "99".into(),
+                "--spec-draft-n-max".into(),
+                n_max.into(),
+                "--spec-draft-p-min".into(),
+                "0.0".into(),
+            ];
+            if offload_selector {
+                cli_args.push("-otd".into());
+                cli_args.push(r"selector_(successor|predecessor)\.weight=CPU".into());
+            }
+            let rationale = if is_moe {
+                format!(
+                    "DFlash2 '{}' ({:.2} GB) en modo MoE ANM-v14 (n={n_max}, selector {}, ANM_SPEC_GATE=0).",
+                    d.file_name,
+                    d.file_size_gb,
+                    if offload_selector { "CPU" } else { "100% GPU" }
+                )
+            } else {
+                format!(
+                    "DFlash2 exacto '{}' ({:.2} GB) en lote MMQ fijo n=11 (96% CUDA Graphs, ANM_SPEC_GATE=0, 0% pérdida).",
+                    d.file_name, d.file_size_gb
+                )
+            };
             return SpecPlan {
                 mode: SpecMode::Dflash2,
                 family,
-                // `draft-dflash` dispatches DFlash, DFlash2, DSpark, and LiliCorr automatically by header variant.
-                cli_args: vec![
-                    "--spec-type".into(),
-                    "draft-dflash".into(),
-                    "-md".into(),
-                    d.path.clone(),
-                    "-ngld".into(),
-                    "99".into(),
-                    "--spec-draft-n-max".into(),
-                    "11".into(),
-                    "--spec-draft-p-min".into(),
-                    "0.0".into(),
-                    "-otd".into(),
-                    r"selector_(successor|predecessor)\.weight=CPU".into(),
-                ],
+                cli_args,
                 env_vars: df_env,
                 drafter_path: Some(d.path.clone()),
                 suggestion: None,
-                rationale: format!(
-                    "DFlash2 exacto '{}' ({:.2} GB) en lote MMQ fijo n=11 (96% CUDA Graphs, ANM_SPEC_GATE=0, 0% pérdida).",
-                    d.file_name, d.file_size_gb
-                ),
+                rationale,
             };
         }
     }
@@ -358,8 +370,13 @@ mod tests {
         assert_eq!(p.mode, SpecMode::Dflash2);
         assert!(p.cli_args.contains(&"draft-dflash".to_string()));
         assert!(p.cli_args.contains(&"-ngld".to_string()));
-        assert!(p.cli_args.windows(2).any(|w| w == ["--spec-draft-n-max", "11"]));
+        assert!(p.cli_args.windows(2).any(|w| w == ["--spec-draft-n-max", "4"]));
+        assert!(p.cli_args.iter().any(|a| a == "-otd"));
         assert_eq!(p.env_vars.get("ANM_SPEC_GATE").map(String::as_str), Some("0"));
+
+        let t_dense = model("dense", 6.5, ModelKind::Dense, "qwen2", 151_936, "aa");
+        let pd = plan_speculation(&t_dense, &[], Some(&d));
+        assert!(pd.cli_args.windows(2).any(|w| w == ["--spec-draft-n-max", "11"]));
 
         let wrong = model("dflash2-wrong", 0.4, ModelKind::Draft, "qwen2", 151_936, "zz");
         assert_eq!(plan_speculation(&t, &[], Some(&wrong)).mode, SpecMode::Ngram);

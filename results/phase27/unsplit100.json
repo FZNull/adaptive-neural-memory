@@ -1,0 +1,372 @@
+[
+  {
+    "name": "U1_u12_b30_p4v2_n4",
+    "draft": "dflash-Qwen4-35B-A3B-Q4_K_M.gguf",
+    "cache_mib": 4050,
+    "nmax": 4,
+    "otd_cpu": false,
+    "env": {
+      "ANM_UNSPLIT_EVERY": "12",
+      "ANM_UNSPLIT_WARMUP": "20",
+      "ANM_CACHE_BIAS": "0.30",
+      "ANM_CACHE_PROT": "4",
+      "ANM_CACHE_VERIFY_PROT": "2",
+      "ANM_DFLASH_VOCAB_LIMIT": "65536"
+    },
+    "boot_s": 7.36,
+    "warm_ttl": {
+      "dec_tps": 50.07,
+      "ms_step": 59.1,
+      "mean_len": 2.96,
+      "acc_pct": 49.4,
+      "n": 507,
+      "acc": 336,
+      "gen": 680,
+      "wall_s": 14.13,
+      "exec_ok": true,
+      "exec_msg": "ok"
+    },
+    "sha256": {
+      "dec_tps": 58.51,
+      "ms_step": 39.5,
+      "mean_len": 2.32,
+      "acc_pct": 33.1,
+      "n": 359,
+      "acc": 204,
+      "gen": 616,
+      "wall_s": 8.07,
+      "exec_ok": true,
+      "exec_msg": "ok"
+    },
+    "sha256_2": {
+      "dec_tps": 69.79,
+      "ms_step": 34.7,
+      "mean_len": 2.43,
+      "acc_pct": 36.0,
+      "n": 418,
+      "acc": 246,
+      "gen": 684,
+      "wall_s": 6.12,
+      "exec_ok": true,
+      "exec_msg": "ok"
+    },
+    "vram_peak_mib": 7600
+  },
+  {
+    "name": "U2_u16_b30_p4v3_n4",
+    "draft": "dflash-Qwen4-35B-A3B-Q4_K_M.gguf",
+    "cache_mib": 4050,
+    "nmax": 4,
+    "otd_cpu": false,
+    "env": {
+      "ANM_UNSPLIT_EVERY": "16",
+      "ANM_UNSPLIT_WARMUP": "20",
+      "ANM_CACHE_BIAS": "0.30",
+      "ANM_CACHE_PROT": "4",
+      "ANM_CACHE_VERIFY_PROT": "3",
+      "ANM_DFLASH_VOCAB_LIMIT": "65536"
+    },
+    "boot_s": 5.56,
+    "warm_ttl": {
+      "dec_tps": 72.96,
+      "ms_step": 39.4,
+      "mean_len": 2.88,
+      "acc_pct": 47.1,
+      "n": 1024,
+      "acc": 668,
+      "gen": 1417,
+      "wall_s": 18.36,
+      "exec_ok": true,
+      "exec_msg": "ok"
+    },
+    "sha256": {
+      "dec_tps": 74.74,
+      "ms_step": 35.8,
+      "mean_len": 2.68,
+      "acc_pct": 42.4,
+      "n": 311,
+      "acc": 195,
+      "gen": 460,
+      "wall_s": 5.7,
+      "exec_ok": true,
+      "exec_msg": "ok"
+    },
+    "sha256_2": {
+      "dec_tps": 81.68,
+      "ms_step": 35.2,
+      "mean_len": 2.88,
+      "acc_pct": 47.5,
+      "n": 326,
+      "acc": 213,
+      "gen": 448,
+      "wall_s": 4.09,
+      "exec_ok": true,
+      "exec_msg": "ok"
+    },
+    "vram_peak_mib": 7598
+  },
+  {
+    "name": "U3_u16_b25_p5v4_n4",
+    "draft": "dflash-Qwen4-35B-A3B-Q4_K_M.gguf",
+    "cache_mib": 4050,
+    "nmax": 4,
+    "otd_cpu": false,
+    "env": {
+      "ANM_UNSPLIT_EVERY": "16",
+      "ANM_UNSPLIT_WARMUP": "20",
+      "ANM_CACHE_BIAS": "0.25",
+      "ANM_CACHE_PROT": "5",
+      "ANM_CACHE_VERIFY_PROT": "4",
+      "ANM_DFLASH_VOCAB_LIMIT": "65536"
+    },
+    "boot_s": 5.07,
+    "warm_ttl": {
+      "dec_tps": 82.58,
+      "ms_step": 38.5,
+      "mean_len": 3.18,
+      "acc_pct": 54.8,
+      "n": 1024,
+      "acc": 702,
+      "gen": 1281,
+      "wall_s": 14.46,
+      "exec_ok": false,
+      "exec_msg": "onic'?\n\n----------------------------------------------------------------------\nRan 4 tests in 0.003s\n\nFAILED (errors=3)"
+    },
+    "sha256": {
+      "dec_tps": 80.73,
+      "ms_step": 34.1,
+      "mean_len": 2.76,
+      "acc_pct": 44.4,
+      "n": 276,
+      "acc": 176,
+      "gen": 396,
+      "wall_s": 4.16,
+      "exec_ok": true,
+      "exec_msg": "ok"
+    },
+    "sha256_2": {
+      "dec_tps": 87.91,
+      "ms_step": 34.2,
+      "mean_len": 3.01,
+      "acc_pct": 50.4,
+      "n": 1024,
+      "acc": 684,
+      "gen": 1356,
+      "wall_s": 11.75,
+      "exec_ok": false,
+      "exec_msg": "ob\", \"abc\") is True  # mínimo 4 chars -> len(\"abc\")=3 -> False\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError"
+    },
+    "vram_peak_mib": 7584
+  },
+  {
+    "name": "U4_u16_b30_p4v3_n5",
+    "draft": "dflash-Qwen4-35B-A3B-Q4_K_M.gguf",
+    "cache_mib": 4050,
+    "nmax": 5,
+    "otd_cpu": false,
+    "env": {
+      "ANM_UNSPLIT_EVERY": "16",
+      "ANM_UNSPLIT_WARMUP": "20",
+      "ANM_CACHE_BIAS": "0.30",
+      "ANM_CACHE_PROT": "4",
+      "ANM_CACHE_VERIFY_PROT": "3",
+      "ANM_DFLASH_VOCAB_LIMIT": "65536"
+    },
+    "boot_s": 5.32,
+    "warm_ttl": {
+      "dec_tps": 76.66,
+      "ms_step": 40.2,
+      "mean_len": 3.09,
+      "acc_pct": 42.0,
+      "n": 689,
+      "acc": 466,
+      "gen": 1110,
+      "wall_s": 10.45,
+      "exec_ok": true,
+      "exec_msg": "ok"
+    },
+    "sha256": {
+      "dec_tps": 68.53,
+      "ms_step": 37.7,
+      "mean_len": 2.59,
+      "acc_pct": 32.1,
+      "n": 389,
+      "acc": 239,
+      "gen": 745,
+      "wall_s": 6.69,
+      "exec_ok": true,
+      "exec_msg": "ok"
+    },
+    "sha256_2": {
+      "dec_tps": 78.74,
+      "ms_step": 37.0,
+      "mean_len": 2.93,
+      "acc_pct": 39.0,
+      "n": 246,
+      "acc": 162,
+      "gen": 415,
+      "wall_s": 3.27,
+      "exec_ok": true,
+      "exec_msg": "ok"
+    },
+    "vram_peak_mib": 7601
+  },
+  {
+    "name": "U5_u16_b30_p4v3_n7",
+    "draft": "dflash-Qwen4-35B-A3B-Q4_K_M.gguf",
+    "cache_mib": 4050,
+    "nmax": 7,
+    "otd_cpu": false,
+    "env": {
+      "ANM_UNSPLIT_EVERY": "16",
+      "ANM_UNSPLIT_WARMUP": "20",
+      "ANM_CACHE_BIAS": "0.30",
+      "ANM_CACHE_PROT": "4",
+      "ANM_CACHE_VERIFY_PROT": "3",
+      "ANM_DFLASH_VOCAB_LIMIT": "65536"
+    },
+    "boot_s": 5.34,
+    "warm_ttl": {
+      "dec_tps": 75.71,
+      "ms_step": 46.9,
+      "mean_len": 3.56,
+      "acc_pct": 36.9,
+      "n": 1024,
+      "acc": 736,
+      "gen": 1997,
+      "wall_s": 15.29,
+      "exec_ok": false,
+      "exec_msg": "onic'?\n\n----------------------------------------------------------------------\nRan 4 tests in 0.003s\n\nFAILED (errors=4)"
+    },
+    "sha256": {
+      "dec_tps": 68.03,
+      "ms_step": 40.8,
+      "mean_len": 2.78,
+      "acc_pct": 25.8,
+      "n": 245,
+      "acc": 157,
+      "gen": 609,
+      "wall_s": 4.34,
+      "exec_ok": true,
+      "exec_msg": "ok"
+    },
+    "sha256_2": {
+      "dec_tps": 70.09,
+      "ms_step": 40.7,
+      "mean_len": 2.86,
+      "acc_pct": 26.9,
+      "n": 315,
+      "acc": 205,
+      "gen": 763,
+      "wall_s": 4.58,
+      "exec_ok": true,
+      "exec_msg": "ok"
+    },
+    "vram_peak_mib": 7593
+  },
+  {
+    "name": "U6_u16_b30_p4v3_n7_fullv",
+    "draft": "dflash-Qwen4-35B-A3B-Q4_K_M.gguf",
+    "cache_mib": 4050,
+    "nmax": 7,
+    "otd_cpu": false,
+    "env": {
+      "ANM_UNSPLIT_EVERY": "16",
+      "ANM_UNSPLIT_WARMUP": "20",
+      "ANM_CACHE_BIAS": "0.30",
+      "ANM_CACHE_PROT": "4",
+      "ANM_CACHE_VERIFY_PROT": "3"
+    },
+    "boot_s": 5.08,
+    "warm_ttl": {
+      "dec_tps": 72.4,
+      "ms_step": 47.1,
+      "mean_len": 3.41,
+      "acc_pct": 34.7,
+      "n": 1024,
+      "acc": 724,
+      "gen": 2089,
+      "wall_s": 15.54,
+      "exec_ok": false,
+      "exec_msg": "self._expiry[key)\n                        ^\nSyntaxError: closing parenthesis ')' does not match opening parenthesis '['"
+    },
+    "sha256": {
+      "dec_tps": 60.18,
+      "ms_step": 42.4,
+      "mean_len": 2.56,
+      "acc_pct": 22.5,
+      "n": 356,
+      "acc": 217,
+      "gen": 966,
+      "wall_s": 6.57,
+      "exec_ok": true,
+      "exec_msg": "ok"
+    },
+    "sha256_2": {
+      "dec_tps": 59.41,
+      "ms_step": 42.1,
+      "mean_len": 2.51,
+      "acc_pct": 21.7,
+      "n": 464,
+      "acc": 279,
+      "gen": 1288,
+      "wall_s": 7.94,
+      "exec_ok": true,
+      "exec_msg": "ok"
+    },
+    "vram_peak_mib": 7589
+  },
+  {
+    "name": "U7_u24_b30_p4v3_n7_df450",
+    "draft": "dflash2-Qwen4-35B-A3B-Q4-K-Mixed.gguf",
+    "cache_mib": 4050,
+    "nmax": 7,
+    "otd_cpu": true,
+    "env": {
+      "ANM_UNSPLIT_EVERY": "24",
+      "ANM_UNSPLIT_WARMUP": "20",
+      "ANM_CACHE_BIAS": "0.30",
+      "ANM_CACHE_PROT": "4",
+      "ANM_CACHE_VERIFY_PROT": "3",
+      "ANM_DFLASH_VOCAB_LIMIT": "131072"
+    },
+    "boot_s": 5.57,
+    "warm_ttl": {
+      "dec_tps": 62.94,
+      "ms_step": 50.7,
+      "mean_len": 3.2,
+      "acc_pct": 31.6,
+      "n": 483,
+      "acc": 332,
+      "gen": 1050,
+      "wall_s": 9.24,
+      "exec_ok": true,
+      "exec_msg": "ok"
+    },
+    "sha256": {
+      "dec_tps": 76.72,
+      "ms_step": 41.5,
+      "mean_len": 3.19,
+      "acc_pct": 31.5,
+      "n": 578,
+      "acc": 397,
+      "gen": 1260,
+      "wall_s": 8.27,
+      "exec_ok": true,
+      "exec_msg": "ok"
+    },
+    "sha256_2": {
+      "dec_tps": 63.38,
+      "ms_step": 41.5,
+      "mean_len": 2.64,
+      "acc_pct": 23.6,
+      "n": 364,
+      "acc": 226,
+      "gen": 959,
+      "wall_s": 5.82,
+      "exec_ok": true,
+      "exec_msg": "ok"
+    },
+    "vram_peak_mib": 7603
+  }
+]

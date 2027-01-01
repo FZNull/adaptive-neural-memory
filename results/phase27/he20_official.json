@@ -1,0 +1,866 @@
+[
+  {
+    "name": "HE0_stock_exact",
+    "draft": null,
+    "cache_mib": 4400,
+    "nmax": 4,
+    "env": {
+      "ANM_UNSPLIT_EVERY": "0"
+    },
+    "boot_s": 4.32,
+    "sha256": {
+      "dec_tps": 33.76,
+      "n": 230,
+      "exec_ok": true,
+      "exec_msg": "ok"
+    },
+    "he20": {
+      "passed": 20,
+      "total": 20,
+      "weighted_tps": 42.35,
+      "peak_task_tps": 46.95,
+      "peak_3s_tps": 47.19,
+      "mean_len": 1.0,
+      "ms_step": 23.6,
+      "wall_s": 103.22,
+      "tokens": 3237,
+      "tasks": [
+        {
+          "task_id": "HumanEval/0",
+          "passed": true,
+          "status": "ok",
+          "tps": 38.26,
+          "n": 176
+        },
+        {
+          "task_id": "HumanEval/1",
+          "passed": true,
+          "status": "ok",
+          "tps": 40.86,
+          "n": 216
+        },
+        {
+          "task_id": "HumanEval/2",
+          "passed": true,
+          "status": "ok",
+          "tps": 38.57,
+          "n": 143
+        },
+        {
+          "task_id": "HumanEval/3",
+          "passed": true,
+          "status": "ok",
+          "tps": 42.86,
+          "n": 157
+        },
+        {
+          "task_id": "HumanEval/4",
+          "passed": true,
+          "status": "ok",
+          "tps": 43.93,
+          "n": 156
+        },
+        {
+          "task_id": "HumanEval/5",
+          "passed": true,
+          "status": "ok",
+          "tps": 43.4,
+          "n": 144
+        },
+        {
+          "task_id": "HumanEval/6",
+          "passed": true,
+          "status": "ok",
+          "tps": 44.86,
+          "n": 214
+        },
+        {
+          "task_id": "HumanEval/7",
+          "passed": true,
+          "status": "ok",
+          "tps": 43.55,
+          "n": 112
+        },
+        {
+          "task_id": "HumanEval/8",
+          "passed": true,
+          "status": "ok",
+          "tps": 46.95,
+          "n": 157
+        },
+        {
+          "task_id": "HumanEval/9",
+          "passed": true,
+          "status": "ok",
+          "tps": 44.18,
+          "n": 154
+        },
+        {
+          "task_id": "HumanEval/10",
+          "passed": true,
+          "status": "ok",
+          "tps": 45.12,
+          "n": 213
+        },
+        {
+          "task_id": "HumanEval/11",
+          "passed": true,
+          "status": "ok",
+          "tps": 40.16,
+          "n": 113
+        },
+        {
+          "task_id": "HumanEval/12",
+          "passed": true,
+          "status": "ok",
+          "tps": 38.91,
+          "n": 153
+        },
+        {
+          "task_id": "HumanEval/13",
+          "passed": true,
+          "status": "ok",
+          "tps": 40.74,
+          "n": 308
+        },
+        {
+          "task_id": "HumanEval/14",
+          "passed": true,
+          "status": "ok",
+          "tps": 46.69,
+          "n": 84
+        },
+        {
+          "task_id": "HumanEval/15",
+          "passed": true,
+          "status": "ok",
+          "tps": 44.38,
+          "n": 92
+        },
+        {
+          "task_id": "HumanEval/16",
+          "passed": true,
+          "status": "ok",
+          "tps": 45.92,
+          "n": 81
+        },
+        {
+          "task_id": "HumanEval/17",
+          "passed": true,
+          "status": "ok",
+          "tps": 38.64,
+          "n": 233
+        },
+        {
+          "task_id": "HumanEval/18",
+          "passed": true,
+          "status": "ok",
+          "tps": 42.04,
+          "n": 152
+        },
+        {
+          "task_id": "HumanEval/19",
+          "passed": true,
+          "status": "ok",
+          "tps": 41.59,
+          "n": 179
+        }
+      ]
+    },
+    "vram_peak_mib": 7583
+  },
+  {
+    "name": "HE1_df229_exact_zd",
+    "draft": "dflash-Qwen4-35B-A3B-Q4_K_M.gguf",
+    "cache_mib": 4150,
+    "nmax": 4,
+    "env": {
+      "ANM_UNSPLIT_CPU_FALLBACK": "1",
+      "ANM_UNSPLIT_EVERY": "64",
+      "ANM_CACHE_BIAS": "0.0"
+    },
+    "boot_s": 8.57,
+    "sha256": {
+      "dec_tps": 36.8,
+      "n": 243,
+      "exec_ok": true,
+      "exec_msg": "ok"
+    },
+    "he20": {
+      "passed": 19,
+      "total": 20,
+      "weighted_tps": 57.87,
+      "peak_task_tps": 76.91,
+      "peak_3s_tps": 62.77,
+      "mean_len": 2.96,
+      "ms_step": 51.1,
+      "wall_s": 86.68,
+      "tokens": 3376,
+      "tasks": [
+        {
+          "task_id": "HumanEval/0",
+          "passed": true,
+          "status": "ok",
+          "tps": 42.62,
+          "n": 176
+        },
+        {
+          "task_id": "HumanEval/1",
+          "passed": true,
+          "status": "ok",
+          "tps": 44.23,
+          "n": 293
+        },
+        {
+          "task_id": "HumanEval/2",
+          "passed": true,
+          "status": "ok",
+          "tps": 52.24,
+          "n": 96
+        },
+        {
+          "task_id": "HumanEval/3",
+          "passed": true,
+          "status": "ok",
+          "tps": 50.99,
+          "n": 157
+        },
+        {
+          "task_id": "HumanEval/4",
+          "passed": true,
+          "status": "ok",
+          "tps": 61.84,
+          "n": 151
+        },
+        {
+          "task_id": "HumanEval/5",
+          "passed": true,
+          "status": "ok",
+          "tps": 58.35,
+          "n": 148
+        },
+        {
+          "task_id": "HumanEval/6",
+          "passed": true,
+          "status": "ok",
+          "tps": 55.75,
+          "n": 214
+        },
+        {
+          "task_id": "HumanEval/7",
+          "passed": true,
+          "status": "ok",
+          "tps": 67.17,
+          "n": 112
+        },
+        {
+          "task_id": "HumanEval/8",
+          "passed": true,
+          "status": "ok",
+          "tps": 76.91,
+          "n": 157
+        },
+        {
+          "task_id": "HumanEval/9",
+          "passed": false,
+          "status": "runtime",
+          "tps": 59.43,
+          "n": 150
+        },
+        {
+          "task_id": "HumanEval/10",
+          "passed": true,
+          "status": "ok",
+          "tps": 54.03,
+          "n": 200
+        },
+        {
+          "task_id": "HumanEval/11",
+          "passed": true,
+          "status": "ok",
+          "tps": 66.27,
+          "n": 113
+        },
+        {
+          "task_id": "HumanEval/12",
+          "passed": true,
+          "status": "ok",
+          "tps": 60.34,
+          "n": 153
+        },
+        {
+          "task_id": "HumanEval/13",
+          "passed": true,
+          "status": "ok",
+          "tps": 62.36,
+          "n": 343
+        },
+        {
+          "task_id": "HumanEval/14",
+          "passed": true,
+          "status": "ok",
+          "tps": 69.59,
+          "n": 84
+        },
+        {
+          "task_id": "HumanEval/15",
+          "passed": true,
+          "status": "ok",
+          "tps": 62.5,
+          "n": 125
+        },
+        {
+          "task_id": "HumanEval/16",
+          "passed": true,
+          "status": "ok",
+          "tps": 65.08,
+          "n": 81
+        },
+        {
+          "task_id": "HumanEval/17",
+          "passed": true,
+          "status": "ok",
+          "tps": 54.63,
+          "n": 300
+        },
+        {
+          "task_id": "HumanEval/18",
+          "passed": true,
+          "status": "ok",
+          "tps": 71.02,
+          "n": 152
+        },
+        {
+          "task_id": "HumanEval/19",
+          "passed": true,
+          "status": "ok",
+          "tps": 70.46,
+          "n": 171
+        }
+      ]
+    },
+    "vram_peak_mib": 7586
+  },
+  {
+    "name": "HE2_anmv14_bal_zd_b30",
+    "draft": "dflash-Qwen4-35B-A3B-Q4_K_M.gguf",
+    "cache_mib": 4150,
+    "nmax": 4,
+    "env": {
+      "ANM_UNSPLIT_CPU_FALLBACK": "1",
+      "ANM_UNSPLIT_EVERY": "64",
+      "ANM_CACHE_BIAS": "0.30",
+      "ANM_CACHE_PROT": "4",
+      "ANM_CACHE_VERIFY_PROT": "3"
+    },
+    "boot_s": 7.59,
+    "sha256": {
+      "dec_tps": 57.86,
+      "n": 253,
+      "exec_ok": true,
+      "exec_msg": "ok"
+    },
+    "he20": {
+      "passed": 18,
+      "total": 20,
+      "weighted_tps": 69.38,
+      "peak_task_tps": 93.13,
+      "peak_3s_tps": 72.4,
+      "mean_len": 2.89,
+      "ms_step": 41.7,
+      "wall_s": 87.58,
+      "tokens": 4016,
+      "tasks": [
+        {
+          "task_id": "HumanEval/0",
+          "passed": true,
+          "status": "ok",
+          "tps": 72.75,
+          "n": 173
+        },
+        {
+          "task_id": "HumanEval/1",
+          "passed": false,
+          "status": "assertion",
+          "tps": 59.38,
+          "n": 512
+        },
+        {
+          "task_id": "HumanEval/2",
+          "passed": true,
+          "status": "ok",
+          "tps": 64.75,
+          "n": 140
+        },
+        {
+          "task_id": "HumanEval/3",
+          "passed": true,
+          "status": "ok",
+          "tps": 64.61,
+          "n": 157
+        },
+        {
+          "task_id": "HumanEval/4",
+          "passed": true,
+          "status": "ok",
+          "tps": 67.88,
+          "n": 151
+        },
+        {
+          "task_id": "HumanEval/5",
+          "passed": true,
+          "status": "ok",
+          "tps": 66.82,
+          "n": 148
+        },
+        {
+          "task_id": "HumanEval/6",
+          "passed": true,
+          "status": "ok",
+          "tps": 67.79,
+          "n": 214
+        },
+        {
+          "task_id": "HumanEval/7",
+          "passed": true,
+          "status": "ok",
+          "tps": 75.16,
+          "n": 112
+        },
+        {
+          "task_id": "HumanEval/8",
+          "passed": true,
+          "status": "ok",
+          "tps": 93.13,
+          "n": 157
+        },
+        {
+          "task_id": "HumanEval/9",
+          "passed": true,
+          "status": "ok",
+          "tps": 72.2,
+          "n": 154
+        },
+        {
+          "task_id": "HumanEval/10",
+          "passed": true,
+          "status": "ok",
+          "tps": 63.2,
+          "n": 512
+        },
+        {
+          "task_id": "HumanEval/11",
+          "passed": true,
+          "status": "ok",
+          "tps": 72.22,
+          "n": 117
+        },
+        {
+          "task_id": "HumanEval/12",
+          "passed": true,
+          "status": "ok",
+          "tps": 82.3,
+          "n": 153
+        },
+        {
+          "task_id": "HumanEval/13",
+          "passed": false,
+          "status": "runtime",
+          "tps": 76.06,
+          "n": 329
+        },
+        {
+          "task_id": "HumanEval/14",
+          "passed": true,
+          "status": "ok",
+          "tps": 85.12,
+          "n": 84
+        },
+        {
+          "task_id": "HumanEval/15",
+          "passed": true,
+          "status": "ok",
+          "tps": 73.02,
+          "n": 150
+        },
+        {
+          "task_id": "HumanEval/16",
+          "passed": true,
+          "status": "ok",
+          "tps": 70.37,
+          "n": 161
+        },
+        {
+          "task_id": "HumanEval/17",
+          "passed": true,
+          "status": "ok",
+          "tps": 67.19,
+          "n": 233
+        },
+        {
+          "task_id": "HumanEval/18",
+          "passed": true,
+          "status": "ok",
+          "tps": 76.18,
+          "n": 144
+        },
+        {
+          "task_id": "HumanEval/19",
+          "passed": true,
+          "status": "ok",
+          "tps": 69.83,
+          "n": 215
+        }
+      ]
+    },
+    "vram_peak_mib": 7609
+  },
+  {
+    "name": "HE3_anmv14_fast_u24_n4",
+    "draft": "dflash-Qwen4-35B-A3B-Q4_K_M.gguf",
+    "cache_mib": 4200,
+    "nmax": 4,
+    "env": {
+      "ANM_UNSPLIT_CPU_FALLBACK": "0",
+      "ANM_UNSPLIT_EVERY": "24",
+      "ANM_CACHE_BIAS": "0.30",
+      "ANM_CACHE_PROT": "4",
+      "ANM_CACHE_VERIFY_PROT": "3"
+    },
+    "boot_s": 7.33,
+    "sha256": {
+      "dec_tps": 77.87,
+      "n": 317,
+      "exec_ok": false,
+      "exec_msg": "ssword + salt).hexdigest()\n           ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^\nTypeError: Strings must be encoded before hashing"
+    },
+    "he20": {
+      "passed": 18,
+      "total": 20,
+      "weighted_tps": 82.36,
+      "peak_task_tps": 104.82,
+      "peak_3s_tps": 87.23,
+      "mean_len": 2.79,
+      "ms_step": 33.8,
+      "wall_s": 70.34,
+      "tokens": 3389,
+      "tasks": [
+        {
+          "task_id": "HumanEval/0",
+          "passed": true,
+          "status": "ok",
+          "tps": 79.24,
+          "n": 254
+        },
+        {
+          "task_id": "HumanEval/1",
+          "passed": true,
+          "status": "ok",
+          "tps": 78.95,
+          "n": 208
+        },
+        {
+          "task_id": "HumanEval/2",
+          "passed": true,
+          "status": "ok",
+          "tps": 82.5,
+          "n": 96
+        },
+        {
+          "task_id": "HumanEval/3",
+          "passed": true,
+          "status": "ok",
+          "tps": 77.43,
+          "n": 157
+        },
+        {
+          "task_id": "HumanEval/4",
+          "passed": true,
+          "status": "ok",
+          "tps": 86.65,
+          "n": 151
+        },
+        {
+          "task_id": "HumanEval/5",
+          "passed": true,
+          "status": "ok",
+          "tps": 78.02,
+          "n": 138
+        },
+        {
+          "task_id": "HumanEval/6",
+          "passed": true,
+          "status": "ok",
+          "tps": 86.47,
+          "n": 203
+        },
+        {
+          "task_id": "HumanEval/7",
+          "passed": true,
+          "status": "ok",
+          "tps": 78.72,
+          "n": 112
+        },
+        {
+          "task_id": "HumanEval/8",
+          "passed": true,
+          "status": "ok",
+          "tps": 104.82,
+          "n": 157
+        },
+        {
+          "task_id": "HumanEval/9",
+          "passed": true,
+          "status": "ok",
+          "tps": 84.46,
+          "n": 154
+        },
+        {
+          "task_id": "HumanEval/10",
+          "passed": false,
+          "status": "assertion",
+          "tps": 75.04,
+          "n": 512
+        },
+        {
+          "task_id": "HumanEval/11",
+          "passed": true,
+          "status": "ok",
+          "tps": 90.12,
+          "n": 113
+        },
+        {
+          "task_id": "HumanEval/12",
+          "passed": true,
+          "status": "ok",
+          "tps": 89.66,
+          "n": 153
+        },
+        {
+          "task_id": "HumanEval/13",
+          "passed": true,
+          "status": "ok",
+          "tps": 89.46,
+          "n": 95
+        },
+        {
+          "task_id": "HumanEval/14",
+          "passed": false,
+          "status": "assertion",
+          "tps": 83.69,
+          "n": 118
+        },
+        {
+          "task_id": "HumanEval/15",
+          "passed": true,
+          "status": "ok",
+          "tps": 92.94,
+          "n": 92
+        },
+        {
+          "task_id": "HumanEval/16",
+          "passed": true,
+          "status": "ok",
+          "tps": 88.53,
+          "n": 81
+        },
+        {
+          "task_id": "HumanEval/17",
+          "passed": true,
+          "status": "ok",
+          "tps": 73.8,
+          "n": 280
+        },
+        {
+          "task_id": "HumanEval/18",
+          "passed": true,
+          "status": "ok",
+          "tps": 77.24,
+          "n": 144
+        },
+        {
+          "task_id": "HumanEval/19",
+          "passed": true,
+          "status": "ok",
+          "tps": 88.27,
+          "n": 171
+        }
+      ]
+    },
+    "vram_peak_mib": 7649
+  },
+  {
+    "name": "HE4_anmv14_max_u32_n5",
+    "draft": "dflash-Qwen4-35B-A3B-Q4_K_M.gguf",
+    "cache_mib": 4200,
+    "nmax": 5,
+    "env": {
+      "ANM_UNSPLIT_CPU_FALLBACK": "0",
+      "ANM_UNSPLIT_EVERY": "32",
+      "ANM_CACHE_BIAS": "0.35",
+      "ANM_CACHE_PROT": "4",
+      "ANM_CACHE_VERIFY_PROT": "3"
+    },
+    "boot_s": 6.08,
+    "sha256": {
+      "dec_tps": 72.13,
+      "n": 518,
+      "exec_ok": true,
+      "exec_msg": "ok"
+    },
+    "he20": {
+      "passed": 15,
+      "total": 20,
+      "weighted_tps": 84.87,
+      "peak_task_tps": 100.67,
+      "peak_3s_tps": 96.26,
+      "mean_len": 3.07,
+      "ms_step": 36.2,
+      "wall_s": 121.37,
+      "tokens": 7611,
+      "tasks": [
+        {
+          "task_id": "HumanEval/0",
+          "passed": false,
+          "status": "assertion",
+          "tps": 79.09,
+          "n": 512
+        },
+        {
+          "task_id": "HumanEval/1",
+          "passed": false,
+          "status": "assertion",
+          "tps": 73.49,
+          "n": 512
+        },
+        {
+          "task_id": "HumanEval/2",
+          "passed": true,
+          "status": "ok",
+          "tps": 89.57,
+          "n": 480
+        },
+        {
+          "task_id": "HumanEval/3",
+          "passed": true,
+          "status": "ok",
+          "tps": 85.62,
+          "n": 512
+        },
+        {
+          "task_id": "HumanEval/4",
+          "passed": true,
+          "status": "ok",
+          "tps": 86.38,
+          "n": 151
+        },
+        {
+          "task_id": "HumanEval/5",
+          "passed": true,
+          "status": "ok",
+          "tps": 79.12,
+          "n": 175
+        },
+        {
+          "task_id": "HumanEval/6",
+          "passed": true,
+          "status": "ok",
+          "tps": 82.38,
+          "n": 512
+        },
+        {
+          "task_id": "HumanEval/7",
+          "passed": true,
+          "status": "ok",
+          "tps": 95.58,
+          "n": 512
+        },
+        {
+          "task_id": "HumanEval/8",
+          "passed": true,
+          "status": "ok",
+          "tps": 92.79,
+          "n": 512
+        },
+        {
+          "task_id": "HumanEval/9",
+          "passed": false,
+          "status": "runtime",
+          "tps": 97.82,
+          "n": 150
+        },
+        {
+          "task_id": "HumanEval/10",
+          "passed": true,
+          "status": "ok",
+          "tps": 74.2,
+          "n": 512
+        },
+        {
+          "task_id": "HumanEval/11",
+          "passed": true,
+          "status": "ok",
+          "tps": 77.63,
+          "n": 272
+        },
+        {
+          "task_id": "HumanEval/12",
+          "passed": true,
+          "status": "ok",
+          "tps": 86.96,
+          "n": 239
+        },
+        {
+          "task_id": "HumanEval/13",
+          "passed": false,
+          "status": "assertion",
+          "tps": 82.52,
+          "n": 512
+        },
+        {
+          "task_id": "HumanEval/14",
+          "passed": false,
+          "status": "assertion",
+          "tps": 91.58,
+          "n": 512
+        },
+        {
+          "task_id": "HumanEval/15",
+          "passed": true,
+          "status": "ok",
+          "tps": 100.67,
+          "n": 211
+        },
+        {
+          "task_id": "HumanEval/16",
+          "passed": true,
+          "status": "ok",
+          "tps": 86.79,
+          "n": 434
+        },
+        {
+          "task_id": "HumanEval/17",
+          "passed": true,
+          "status": "ok",
+          "tps": 90.08,
+          "n": 218
+        },
+        {
+          "task_id": "HumanEval/18",
+          "passed": true,
+          "status": "ok",
+          "tps": 92.57,
+          "n": 161
+        },
+        {
+          "task_id": "HumanEval/19",
+          "passed": true,
+          "status": "ok",
+          "tps": 80.74,
+          "n": 512
+        }
+      ]
+    },
+    "vram_peak_mib": 7780
+  }
+]

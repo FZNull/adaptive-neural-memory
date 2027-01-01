@@ -1,14 +1,19 @@
 //! ANM Universal Harness CLI & Web Server (`anm-cli.exe`).
 
-use anm_harness::api::{build_router, make_app_state};
-use anm_harness::desktop;
 use anm_harness::detect_repo_root;
 use anm_harness::gguf::{scan_models_dir, GgufModelInfo, ModelKind};
 use anm_harness::hardware::probe_hardware;
 use anm_harness::hf::HfManager;
 use anm_harness::planner::{build_execution_plan_with_models, FidelityMode};
 use anm_harness::runtime::RuntimeManager;
-use futures_util::StreamExt;
+use axum::body::Body;
+use axum::extract::{Request, State};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use futures_util::{StreamExt, TryStreamExt};
 use serde_json::{json, Value};
 use std::io::{self, BufRead, Write};
 use std::time::Instant;
@@ -66,8 +71,10 @@ async fn stream_turn(
     messages: &[Value],
     temp: f64,
     repeat_penalty: f64,
+    dry_anti_loop: bool,
     max_tokens: u32,
     think: bool,
+    disable_thinking_kwarg: bool,
 ) -> Result<String, String> {
     let mut body = json!({
         "messages": messages,
@@ -77,8 +84,18 @@ async fn stream_turn(
         "repeat_penalty": repeat_penalty,
         "timings_per_token": false
     });
+    if dry_anti_loop {
+        body["top_p"] = json!(0.95);
+        body["top_k"] = json!(20);
+        body["presence_penalty"] = json!(0.0);
+        body["dry_multiplier"] = json!(0.8);
+        body["dry_base"] = json!(1.75);
+        body["dry_allowed_length"] = json!(3);
+    }
     if think {
         body["chat_template_kwargs"] = json!({"reasoning_effort": "low"});
+    } else if disable_thinking_kwarg {
+        body["chat_template_kwargs"] = json!({"enable_thinking": false});
     }
 
     let t0 = Instant::now();
@@ -178,12 +195,8 @@ fn run_chat(args: &[String], repo_root: std::path::PathBuf, models_dir: std::pat
         .map(|m| parse_mode(&m))
         .unwrap_or(FidelityMode::Balanced);
     let ctx = arg_val(args, "--ctx").and_then(|s| s.parse::<u32>().ok());
-    let temp = arg_val(args, "--temp")
-        .and_then(|s| s.parse::<f64>().ok())
-        .unwrap_or(0.6);
-    let repeat_penalty = arg_val(args, "--repeat-penalty")
-        .and_then(|s| s.parse::<f64>().ok())
-        .unwrap_or(1.05);
+    let explicit_temp = arg_val(args, "--temp").and_then(|s| s.parse::<f64>().ok());
+    let explicit_rp = arg_val(args, "--repeat-penalty").and_then(|s| s.parse::<f64>().ok());
     let max_tokens = arg_val(args, "--max-tokens")
         .and_then(|s| s.parse::<u32>().ok())
         .unwrap_or(2048);
@@ -208,6 +221,24 @@ fn run_chat(args: &[String], repo_root: std::path::PathBuf, models_dir: std::pat
     }
 
     let mut plan = build_execution_plan_with_models(&model, &hw, mode, ctx, &models, explicit_draft);
+    let is_qwen4_dflash = model.architecture.eq_ignore_ascii_case("qwen4exp")
+        && plan
+            .speculation
+            .as_ref()
+            .map(|s| s.mode == anm_harness::speculation::SpecMode::Dflash2)
+            .unwrap_or(false);
+    let default_temp = if is_qwen4_dflash {
+        match mode {
+            FidelityMode::Fast | FidelityMode::Turbo => 0.0,
+            FidelityMode::Precision | FidelityMode::Balanced => 0.2,
+        }
+    } else {
+        0.6
+    };
+    let temp = explicit_temp.unwrap_or(default_temp);
+    let repeat_penalty = explicit_rp.unwrap_or(if is_qwen4_dflash { 1.0 } else { 1.05 });
+    let has_repair_lora = plan.cli_args_preview.iter().any(|a| a == "--lora");
+    let disable_thinking_kwarg = !model.architecture.to_ascii_lowercase().contains("muse");
     if !think && !plan.cli_args_preview.iter().any(|a| a == "--reasoning-budget") {
         plan.cli_args_preview.push("--reasoning-budget".into());
         plan.cli_args_preview.push("0".into());
@@ -231,13 +262,17 @@ fn run_chat(args: &[String], repo_root: std::path::PathBuf, models_dir: std::pat
     println!("==============================================================");
     println!("  ANM CLI Chat — {}", model.file_name);
     println!("  Estrategia  : {}", plan.strategy_name);
-    println!("  Especulador : {spec_label}");
     println!(
-        "  Contexto    : {} · KV {}/{} · modo {} · temp={temp} rp={repeat_penalty}",
+        "  Especulador : {spec_label}{}",
+        if has_repair_lora { " + Repair-LoRA" } else { "" }
+    );
+    println!(
+        "  Contexto    : {} · KV {}/{} · modo {} · temp={temp} rp={repeat_penalty}{}",
         plan.ctx_size,
         plan.cache_type_k,
         plan.cache_type_v,
-        if think { "razonamiento (--think)" } else { "directo (rb=0)" }
+        if think { "razonamiento (--think)" } else { "directo (rb=0)" },
+        if is_qwen4_dflash { " DRY=0.8" } else { "" }
     );
     println!("==============================================================");
     print!("Cargando modelo en GPU...");
@@ -264,8 +299,17 @@ fn run_chat(args: &[String], repo_root: std::path::PathBuf, models_dir: std::pat
 
         if let Some(prompt) = one_shot {
             messages.push(json!({"role": "user", "content": prompt}));
-            if let Err(e) =
-                stream_turn(&runtime, &messages, temp, repeat_penalty, max_tokens, think).await
+            if let Err(e) = stream_turn(
+                &runtime,
+                &messages,
+                temp,
+                repeat_penalty,
+                is_qwen4_dflash,
+                max_tokens,
+                think,
+                disable_thinking_kwarg,
+            )
+            .await
             {
                 eprintln!("Error: {e}");
                 runtime.unload().await;
@@ -314,7 +358,18 @@ fn run_chat(args: &[String], repo_root: std::path::PathBuf, models_dir: std::pat
             }
 
             messages.push(json!({"role": "user", "content": input}));
-            match stream_turn(&runtime, &messages, temp, repeat_penalty, max_tokens, think).await {
+            match stream_turn(
+                &runtime,
+                &messages,
+                temp,
+                repeat_penalty,
+                is_qwen4_dflash,
+                max_tokens,
+                think,
+                disable_thinking_kwarg,
+            )
+            .await
+            {
                 Ok(reply) => {
                     messages.push(json!({"role": "assistant", "content": reply}));
                 }
@@ -330,21 +385,261 @@ fn run_chat(args: &[String], repo_root: std::path::PathBuf, models_dir: std::pat
     });
 }
 
+#[derive(Clone)]
+struct ServeState {
+    runtime: RuntimeManager,
+    model_name: String,
+    model_id: String,
+    ctx_size: u32,
+    port: u16,
+    disable_thinking_default: bool,
+}
+
+async fn serve_local_guard(State(state): State<ServeState>, req: Request, next: Next) -> Response {
+    let headers = req.headers();
+    if let Some(host) = headers.get(header::HOST).and_then(|v| v.to_str().ok()) {
+        let lower = host.trim().to_ascii_lowercase();
+        let ok = lower == format!("127.0.0.1:{}", state.port)
+            || lower == format!("localhost:{}", state.port)
+            || lower == "127.0.0.1"
+            || lower == "localhost";
+        if !ok {
+            return (StatusCode::FORBIDDEN, "Host header rejected (DNS rebinding guard)").into_response();
+        }
+    }
+    if let Some(sfs) = headers.get("sec-fetch-site").and_then(|v| v.to_str().ok()) {
+        if sfs.eq_ignore_ascii_case("cross-site") {
+            return (StatusCode::FORBIDDEN, "Cross-site request blocked").into_response();
+        }
+    }
+    if let Some(origin) = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) {
+        let lower = origin.trim().to_ascii_lowercase();
+        let ok = lower.starts_with("http://127.0.0.1:")
+            || lower.starts_with("http://localhost:")
+            || lower == "http://127.0.0.1"
+            || lower == "http://localhost";
+        if origin == "null" || !ok {
+            return (StatusCode::FORBIDDEN, "Origin rejected").into_response();
+        }
+    }
+    next.run(req).await
+}
+
+async fn serve_health(State(state): State<ServeState>) -> Json<Value> {
+    Json(json!({
+        "status": "ok",
+        "model": state.model_name,
+        "context_length": state.ctx_size
+    }))
+}
+
+async fn serve_v1_models(State(state): State<ServeState>) -> Json<Value> {
+    Json(json!({
+        "object": "list",
+        "data": [
+            {
+                "id": state.model_name,
+                "object": "model",
+                "owned_by": "anm-v14",
+                "context_length": state.ctx_size
+            },
+            {
+                "id": state.model_id,
+                "object": "model",
+                "owned_by": "anm-v14",
+                "context_length": state.ctx_size
+            }
+        ]
+    }))
+}
+
+async fn serve_v1_chat(State(state): State<ServeState>, Json(mut body): Json<Value>) -> Response {
+    if state.disable_thinking_default {
+        if let Some(obj) = body.as_object_mut() {
+            obj.entry("chat_template_kwargs")
+                .or_insert_with(|| json!({"enable_thinking": false}));
+        }
+    }
+    let is_stream = body.get("stream").and_then(Value::as_bool).unwrap_or(false);
+    let t0 = Instant::now();
+    match state.runtime.proxy_chat_completion(body).await {
+        Ok(upstream) => {
+            let status = StatusCode::from_u16(upstream.status().as_u16())
+                .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            if is_stream {
+                let stream = upstream
+                    .bytes_stream()
+                    .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e));
+                let mut headers = HeaderMap::new();
+                headers.insert(
+                    header::CONTENT_TYPE,
+                    HeaderValue::from_static("text/event-stream; charset=utf-8"),
+                );
+                headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+                (status, headers, Body::from_stream(stream)).into_response()
+            } else {
+                match upstream.json::<Value>().await {
+                    Ok(v) => {
+                        if let Some(tm) = v.get("timings") {
+                            let dec = tm.get("predicted_per_second").and_then(Value::as_f64).unwrap_or(0.0);
+                            let pp = tm.get("prompt_per_second").and_then(Value::as_f64).unwrap_or(0.0);
+                            let n = tm.get("predicted_n").and_then(Value::as_u64).unwrap_or(0);
+                            println!(
+                                "[v1] {dec:.1} tok/s · pp {pp:.0} tok/s · {n} tok · {:.2}s",
+                                t0.elapsed().as_secs_f64()
+                            );
+                        }
+                        (status, Json(v)).into_response()
+                    }
+                    Err(e) => (
+                        StatusCode::BAD_GATEWAY,
+                        Json(json!({"error": format!("Respuesta inválida del motor: {e}")})),
+                    )
+                        .into_response(),
+                }
+            }
+        }
+        Err(e) => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error": e}))).into_response(),
+    }
+}
+
+fn run_serve(args: &[String], repo_root: std::path::PathBuf, models_dir: std::path::PathBuf) {
+    let query = args.get(2).filter(|a| !a.starts_with("--")).map(String::as_str);
+    let mode = arg_val(args, "--mode")
+        .map(|m| parse_mode(&m))
+        .unwrap_or(FidelityMode::Fast);
+    let ctx = arg_val(args, "--ctx").and_then(|s| s.parse::<u32>().ok());
+    let port: u16 = arg_val(args, "--port")
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(8080);
+    let think = has_flag(args, "--think");
+    let draft_query = arg_val(args, "--draft");
+
+    let hw = probe_hardware(&models_dir);
+    let models = scan_models_dir(&models_dir);
+    let Some(model) = find_model(&models, query).cloned() else {
+        eprintln!(
+            "Modelo '{}' no encontrado en {}. Usa `anm-cli scan` para listar.",
+            query.unwrap_or("(default)"),
+            models_dir.display()
+        );
+        std::process::exit(1);
+    };
+    let explicit_draft = draft_query.as_deref().and_then(|dq| find_draft(&models, dq));
+    if draft_query.is_some() && explicit_draft.is_none() {
+        eprintln!("Drafter '{}' no encontrado en {}.", draft_query.unwrap(), models_dir.display());
+        std::process::exit(1);
+    }
+
+    let mut plan = build_execution_plan_with_models(&model, &hw, mode, ctx, &models, explicit_draft);
+    let disable_thinking_default = !think && !model.architecture.to_ascii_lowercase().contains("muse");
+    if !think && !plan.cli_args_preview.iter().any(|a| a == "--reasoning-budget") {
+        plan.cli_args_preview.push("--reasoning-budget".into());
+        plan.cli_args_preview.push("0".into());
+    }
+    let has_repair_lora = plan.cli_args_preview.iter().any(|a| a == "--lora");
+    let spec_label = plan
+        .speculation
+        .as_ref()
+        .map(|s| match &s.drafter_path {
+            Some(p) => {
+                let name = std::path::Path::new(p)
+                    .file_name()
+                    .and_then(|x| x.to_str())
+                    .unwrap_or(p);
+                format!("{:?} ({name})", s.mode)
+            }
+            None => format!("{:?}", s.mode),
+        })
+        .unwrap_or_else(|| "Off".into());
+
+    println!("==============================================================");
+    println!("  ANM OpenAI API Server — {}", model.file_name);
+    println!("  Estrategia  : {}", plan.strategy_name);
+    println!(
+        "  Especulador : {spec_label}{}",
+        if has_repair_lora { " + Repair-LoRA" } else { "" }
+    );
+    println!(
+        "  Contexto    : {} · KV {}/{} · caché MoE {} MiB · DRY=0.8",
+        plan.ctx_size,
+        plan.cache_type_k,
+        plan.cache_type_v,
+        plan.moe_cache_mib.unwrap_or(0)
+    );
+    println!("==============================================================");
+    print!("Cargando modelo en GPU...");
+    let _ = io::stdout().flush();
+
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(async move {
+        let runtime = RuntimeManager::new(&repo_root);
+        let snap = match runtime.load(model.clone(), plan.clone()).await {
+            Ok(s) => s,
+            Err(e) => {
+                println!(" ERROR");
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        };
+        println!(
+            " listo en {:.2}s ({}).",
+            snap.boot_ms.unwrap_or(0) as f64 / 1000.0,
+            snap.server_bin
+        );
+
+        let serve_state = ServeState {
+            runtime: runtime.clone(),
+            model_name: model.display_name.clone(),
+            model_id: model.id.clone(),
+            ctx_size: plan.ctx_size,
+            port,
+            disable_thinking_default,
+        };
+        let app = Router::new()
+            .route("/health", get(serve_health))
+            .route("/v1/models", get(serve_v1_models))
+            .route("/v1/chat/completions", post(serve_v1_chat))
+            .layer(middleware::from_fn_with_state(serve_state.clone(), serve_local_guard))
+            .with_state(serve_state);
+
+        let addr = format!("127.0.0.1:{port}");
+        let listener = match tokio::net::TcpListener::bind(&addr).await {
+            Ok(l) => l,
+            Err(e) => {
+                eprintln!("No se pudo abrir {addr}: {e}");
+                runtime.unload().await;
+                std::process::exit(1);
+            }
+        };
+        println!("  Base URL    : http://{addr}/v1");
+        println!("  Modelo      : {} (cualquier nombre aceptado · sin API key local)", model.display_name);
+        println!("  Tool calls  : OpenAI native (--jinja) · Ctrl+C para detener y liberar GPU");
+        println!("==============================================================");
+
+        let runtime_shutdown = runtime.clone();
+        let shutdown = async move {
+            let _ = tokio::signal::ctrl_c().await;
+            println!("\nDeteniendo servidor y liberando GPU...");
+            runtime_shutdown.unload().await;
+        };
+        if let Err(e) = axum::serve(listener, app).with_graceful_shutdown(shutdown).await {
+            eprintln!("Error del servidor: {e}");
+            runtime.unload().await;
+            std::process::exit(1);
+        }
+    });
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let cmd = args.get(1).map(String::as_str).unwrap_or("desktop");
+    let cmd = args.get(1).map(String::as_str).unwrap_or("help");
     let repo_root = detect_repo_root(arg_val(&args, "--root"));
     let models_dir = repo_root.join("models");
 
     match cmd {
-        "desktop" | "--port" | "--root" => {
-            let port = arg_val(&args, "--port").and_then(|p| p.parse::<u16>().ok());
-            if let Err(e) = desktop::launch_desktop_app(repo_root, port) {
-                eprintln!("Error abriendo ventana nativa: {e}");
-                std::process::exit(1);
-            }
-        }
         "chat" => run_chat(&args, repo_root, models_dir),
+        "serve" => run_serve(&args, repo_root, models_dir),
         "probe" => {
             let hw = probe_hardware(&models_dir);
             println!("{}", serde_json::to_string_pretty(&hw).unwrap());
@@ -380,47 +675,13 @@ fn main() {
                 }
             }
         }
-        "web" | "serve" => {
-            let port: u16 = arg_val(&args, "--port")
-                .and_then(|p| p.parse().ok())
-                .unwrap_or(7860);
-            let rt = tokio::runtime::Runtime::new().unwrap();
-            rt.block_on(async move {
-                let state = make_app_state(repo_root.clone(), port);
-                let runtime_shutdown = state.runtime.clone();
-                let app = build_router(state.clone());
-                let addr = format!("127.0.0.1:{port}");
-                let listener = match tokio::net::TcpListener::bind(&addr).await {
-                    Ok(l) => l,
-                    Err(e) => {
-                        eprintln!("No se pudo abrir {addr}: {e}");
-                        std::process::exit(1);
-                    }
-                };
-                println!("==============================================================");
-                println!("  ANM Universal Harness — Web & OpenAI API (Standby 0% GPU)");
-                println!("  Studio GUI : http://{addr}/");
-                println!("  OpenAI API : http://{addr}/v1  (Bearer {})", state.v1_api_key);
-                println!("  Modelos    : {}", state.models_dir.display());
-                println!("==============================================================");
-                let shutdown = async move {
-                    let _ = tokio::signal::ctrl_c().await;
-                    runtime_shutdown.unload().await;
-                };
-                if let Err(e) = axum::serve(listener, app).with_graceful_shutdown(shutdown).await {
-                    eprintln!("Error del servidor: {e}");
-                    std::process::exit(1);
-                }
-            });
-        }
         _ => {
             println!(
-                "ANM Universal Harness (anm-cli v0.3)\n\
-                 Uso:\n\
-                 \tanm-cli chat [modelo] [--ctx 4096] [--think] [--draft 309|563] [--prompt \"...\"]\n\
-                 \tANM-Harness.exe                         App nativa de escritorio (sin consola)\n\
-                 \tanm-cli web [--port 7860]               Servidor Web + API OpenAI /v1\n\
-                 \tanm-cli probe | scan | plan <modelo> | hf-search <query>"
+                "anm-cli (ANM harness, CLI only)\n\
+                 Usage:\n\
+                 \tanm-cli serve [model] [--mode fast|balanced|precision] [--ctx 65536] [--port 8080] [--think]\n\
+                 \tanm-cli chat  [model] [--mode fast|balanced|precision|turbo] [--ctx 65536] [--think] [--draft 229|450] [--prompt \"...\"]\n\
+                 \tanm-cli probe | scan | plan <model> | hf-search <query>"
             );
         }
     }
